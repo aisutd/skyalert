@@ -3,7 +3,7 @@ import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MODEL, detectorTotals } from '../lib/model.js'
 import { measFor, seriesFor, selHeadline, shortDay } from '../lib/live.js'
 import { useMemo } from 'react'
-import { SPREAD_EXAMPLES, drawCloseup, longDay, pixelKm2 } from '../lib/spreadExamples.js'
+import { SPREAD_EXAMPLES, forecastFocus, longDay, pixelKm2 } from '../lib/spreadExamples.js'
 import { areaAt, burnedAt, onFrame, ownPct, paceFor, play, prepare, restart, score, seek, thrOf, toggle } from '../lib/spreadPlay.js'
 import { nf, pc0 } from '../lib/format.js'
 import { AnimText, Attr, Brand, Chart, DataBadge, HazardToggle, Kind, Layers, Legend, Risk, ThemeButton } from './bits.jsx'
@@ -21,12 +21,21 @@ function TopRows({ s, act }) {                                    // brand row +
       <div data-k="tog"><HazardToggle hz={s.hz} onSet={act.setHz} /></div>
       <button type="button" className="cta back" data-k="cta" data-act="back" onClick={act.back}><Back />Overview</button>
     </div>
-    {s.hz === 'fire' && (
-      <div className="msw pc" role="group" aria-label="What the map shows">
-        {[['live', 'Today, live'], ['spread', 'Spread, past fire']].map(([k, l]) => <button key={k} type="button" data-mode={k} aria-pressed={s.mode === k} onClick={() => act.setMode(k)}>{l}</button>)}
-      </div>
-    )}
+    <div className="msw pc" role="group" aria-label="What the map shows">
+      {(s.hz === 'fire' ? [['live', 'Today, live'], ['spread', 'Spread, past fire']] : [['live', 'Sample forecast'], ['detect', 'Detection, past flood']])
+        .map(([k, l]) => <button key={k} type="button" data-mode={k} aria-pressed={s.mode === k} onClick={() => act.setMode(k)}>{l}</button>)}
+    </div>
   </>
+}
+
+function Gauge({ v, label, color }) {                             // a 3/4 ring with the value in the middle
+  return (
+    <figure className="sp-g"><svg viewBox="0 0 80 80" role="img" aria-label={`${label}: ${Math.round(v * 100)}%`}>
+      <circle className="sp-g-t" cx="40" cy="40" r="32" strokeDasharray="150.8 201.1" transform="rotate(135 40 40)" />
+      <circle className="sp-g-v" cx="40" cy="40" r="32" stroke={color} strokeDasharray={`${(v * 150.8).toFixed(1)} 201.1`} transform="rotate(135 40 40)" />
+      <text x="40" y="46" textAnchor="middle">{Math.round(v * 100)}%</text>
+    </svg><figcaption>{label}</figcaption></figure>
+  )
 }
 
 function ZoomStack({ act }) {
@@ -93,26 +102,22 @@ function ModelPanels({ s, act }) {
   </>
 }
 
-function ForecastBox({ fc, theme, onZoom }) {                     // the spread model's forecast for the selected live fire
+function ForecastBox({ fc, onZoom }) {                     // the spread model's forecast for the selected live fire
   const km2 = pixelKm2(fc), area = (px) => `${Math.round(px * km2)} km²`, T = MODEL.spread.test, f = fc.inputs.fire_days
-  const close = useMemo(() => drawCloseup(fc, theme), [fc, theme])   // enlarged, so even a 1-square forecast is visible
-  const { size, counts, outside } = close.focus, day = shortDay(fc.forecast_day), was = shortDay(fc.fire_day)
+  const { counts } = useMemo(() => forecastFocus(fc), [fc])        // the squares around this fire, for the key's areas
+  const day = shortDay(fc.forecast_day), was = shortDay(fc.fire_day)
   return (
     <div className="fcb pc" aria-label="Spread forecast">
       <p className="fcb-h">Forecast for {day}, from fires seen {shortDay(f['t-2'])}–{shortDay(f.t)}</p>
-      <figure className="fcb-zoom">
-        <img src={close.url} alt={`Close-up of the forecast, ${size} by ${size} squares of about 1 km: likely burning on ${day} ${area(counts.likely)}, possible ${area(counts.possible)}, burning on ${was} ${area(counts.today)}`} width="240" height="240" />
-        <figcaption>Close-up of this fire: {size} × {size} km, north up, one square ≈ 1 km{outside > 0 ? '. Other fires nearby are on the map.' : ''}</figcaption>
-      </figure>
       <ul className="fcb-k">
         <li><i className="ly-g ly-sp-forecast" aria-hidden="true" />Likely burning on {day}<b>{area(counts.likely)}</b></li>
         <li><i className="ly-g ly-sp-possible" aria-hidden="true" />Possible (≥ 15% chance)<b>{area(counts.possible)}</b></li>
         <li><i className="ly-g ly-sp-today" aria-hidden="true" />Burning on {was}<b>{area(counts.today)}</b></li>
       </ul>
       <button type="button" className="fcb-go" onClick={onZoom}>Zoom the map in on it</button>
-      <p className="fcb-s">Whole 64 × 64 km forecast area (dashed box): {area(fc.forecast_pixels)} likely, {area(fc.new_fire_pixels)} of it new, beyond the fire on {was}. Weather from gridMET, {fc.inputs.weather_days.map(shortDay).join('–')}.</p>
+      <p className="fcb-s">Whole 64 km area: {area(fc.forecast_pixels)} likely, {area(fc.new_fire_pixels)} new.</p>
       {fc.notes.map((n) => <p className="fcb-s fcb-note" key={n}>{n}</p>)}
-      <p className="fcb-s">Tested on {T.period} fires it never saw: overlap with what burned {T.all.iou.toFixed(2)} vs {T.all.stays.toFixed(2)} for “stays where it is” ({T.growing.iou.toFixed(2)} vs {T.growing.stays.toFixed(2)} on growing fires). A guide, not a certainty.</p>
+      <p className="fcb-s">A guide, not a certainty: on unseen fires it overlapped what burned {T.all.iou.toFixed(2)}, vs {T.all.stays.toFixed(2)} for “fire stays put”.</p>
     </div>
   )
 }
@@ -150,7 +155,7 @@ function LivePanels({ s, act }) {
         </>}
       </dl>
       <p className="selp-win pc">{it.window}</p>
-      {D.live && it.fc && it.fc.status === 'ok' && <ForecastBox fc={it.fc} theme={s.theme} onZoom={act.zoomToForecast} />}
+      {D.live && it.fc && it.fc.status === 'ok' && <ForecastBox fc={it.fc} onZoom={act.zoomToForecast} />}
       {D.live && it.pending && <p className="fcb fcb-s pc" role="status">Running the spread model on this fire. Its forecast appears here in a few seconds.</p>}
       {D.live && it.reasons && it.reasons.length > 0 && <ul className="rs pc" aria-label="Why this risk level">{it.reasons.map((r, i) => <li key={i} className={`rs-${r.effect}`}>{r.text}</li>)}</ul>}
       <hr className="pc" />
@@ -201,20 +206,13 @@ function SpreadPanels({ s, act }) {                              // the spread m
     })
   }, [fc, ok, thr])                                               // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k) => (el) => { R.current[k] = el }
-  const gauge = (v, label, color) => (
-    <figure className="sp-g"><svg viewBox="0 0 80 80" role="img" aria-label={`${label}: ${Math.round(v * 100)}%`}>
-      <circle className="sp-g-t" cx="40" cy="40" r="32" strokeDasharray="150.8 201.1" transform="rotate(135 40 40)" />
-      <circle className="sp-g-v" cx="40" cy="40" r="32" stroke={color} strokeDasharray={`${(v * 150.8).toFixed(1)} 201.1`} transform="rotate(135 40 40)" />
-      <text x="40" y="46" textAnchor="middle">{Math.round(v * 100)}%</text>
-    </svg><figcaption>{label}</figcaption></figure>
-  )
   return <>
     <section className="fp fp1" data-anchor="h2" aria-label="Summary">
       <div className="pbg" aria-hidden="true" />
       <TopRows s={s} act={act} />
       <h2 className="pc">Our spread model on a past fire: {ex.label}, {longDay(ex.day)}</h2>
       <hr className="pc" />
-      <div className="sp-gs pc">{gauge(sc.right, 'Calls that burned', 'var(--fire)')}{gauge(sc.caught, 'Fire it caught', 'var(--sp-blue)')}{gauge(sc.overlap, 'Overlap', 'var(--ink)')}</div>
+      <div className="sp-gs pc"><Gauge v={sc.right} label="Calls that burned" color="var(--fire)" /><Gauge v={sc.caught} label="Fire it caught" color="var(--sp-blue)" /><Gauge v={sc.overlap} label="Overlap" color="var(--ink)" /></div>
       <ul className="sp-key pc" aria-label="Map key">
         <li><i className="sp-k sp-k-start" aria-hidden="true" />Start day</li><li><i className="sp-k sp-k-fc" aria-hidden="true" />Forecast</li>
         <li><i className="sp-k sp-k-edge" aria-hidden="true" />New edge</li><li><label className="sp-chk"><input type="checkbox" checked={real} onChange={(e) => { play.actual = e.target.checked; setReal(e.target.checked) }} /><i className="sp-k sp-k-real" aria-hidden="true" />Really burned</label></li>
@@ -276,9 +274,79 @@ function SpreadPanels({ s, act }) {                              // the spread m
   </>
 }
 
+const fullDay = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+const km = (v) => `${v < 10 ? v.toFixed(1) : Math.round(v)} km²`
+
+function FloodPanels({ s, act }) {                               // the flood detector (flood/) on past floods it never trained on: saved results
+  const d = s.fd, ex = d && d.examples[s.fdSel], sc = ex && ex.scores, sum = d && d.summary
+  const T = sum && sum.splits.test, H = sum && sum.splits.heldout
+  const place = ex ? ex.countries || ex.event : ''
+  const cmp = ex && s.fdCompare ? ex.compare_km2 : null              // right / missed / false alarm areas
+  const top = ex ? Math.max(ex.flood_km2, sc ? sc.true_km2 : 0, 1) : 1
+  return <>
+    <section className="fp fp1" data-anchor="h2" aria-label="Summary">
+      <div className="pbg" aria-hidden="true" />
+      <TopRows s={s} act={act} />
+      <h2 className="pc">{ex ? `Our flood detector on a past flood: ${place}, ${fullDay(ex.acquired_utc)}` : d ? 'No saved flood results yet' : 'Loading the flood detector…'}</h2>
+      <hr className="pc" />
+      {sc && <div className="sp-gs pc"><Gauge v={sc.precision} label="Calls that flooded" color="var(--flood-mid)" /><Gauge v={sc.recall} label="Flood it caught" color="var(--sp-blue)" /><Gauge v={sc.iou} label="Overlap" color="var(--ink)" /></div>}
+      {ex && ex.compare_km2 && <label className="sp-chk fd-chk pc"><input type="checkbox" checked={s.fdCompare} onChange={(e) => act.setFdCompare(e.target.checked)} />Compare with the real flood</label>}
+      {cmp ? (
+        <ul className="sp-key fd-key pc" aria-label="Map key">
+          <li><i className="sp-k" style={{ background: 'var(--fd-hit)' }} aria-hidden="true" />Right: flooded, and found<b>{km(cmp.hit)}</b></li>
+          <li><i className="sp-k" style={{ background: 'var(--fd-miss)' }} aria-hidden="true" />Missed: flooded, not found<b>{km(cmp.miss)}</b></li>
+          <li><i className="sp-k" style={{ background: 'var(--fd-false)' }} aria-hidden="true" />False alarm: called flood, was dry<b>{km(cmp.false)}</b></li>
+        </ul>
+      ) : <ul className="sp-key pc" aria-label="Map key"><li><i className="sp-k" style={{ background: 'var(--fd-hit)' }} aria-hidden="true" />Flood the model mapped</li></ul>}
+      <p className="sp-note pc">Mapped from one satellite radar image taken that day: where water was then, not a forecast.{cmp ? ' Real flood: EU emergency flood maps (Copernicus).' : ''}</p>
+    </section>
+    <section className="fp fp2" data-anchor=".selp-name" aria-label="Selected past flood">
+      <div className="pbg" aria-hidden="true" />
+      <div className="selp-top pc"><span className="kd">Flood detector · past flood {s.fdSel + 1}</span><span className="selp-id">{ex ? ex.id : ''}</span></div>
+      <h3 className="selp-name" data-k="selname">{ex ? (sc ? `Mapped ${km(ex.flood_km2)}; ${km(sc.true_km2)} really flooded` : `Mapped ${km(ex.flood_km2)} of flood`) : d ? d.note || 'No results' : 'Loading…'}</h3>
+      {ex && (
+        <dl className="selp-dl pc">
+          <div><dt>Flood mapped</dt><dd>{km(ex.flood_km2)}</dd></div><div><dt>Really flooded</dt><dd>{sc ? km(sc.true_km2) : 'n/a'}</dd></div>
+          <div><dt>Rivers and lakes</dt><dd>{ex.permanent_water_km2 != null ? km(ex.permanent_water_km2) : 'n/a'}</dd></div><div><dt>Image usable</dt><dd>{Math.round(ex.valid_coverage * 100)}%</dd></div>
+        </dl>
+      )}
+      {d && !d.weights_ready && <p className="selp-win pc">The model’s weights aren’t on this computer yet, so these are its saved results. More floods appear once they’re added.</p>}
+      <hr className="pc" />
+      <h4 className="fp-h pc">{d ? `${d.examples.length} past flood${d.examples.length === 1 ? '' : 's'}, never seen in training` : 'Past floods'}</h4>
+      <ul className="its">
+        {d && d.examples.map((x, i) => (
+          <li key={x.id}><button type="button" className={`it${i === s.fdSel ? ' on' : ''}`} data-k={`cell-${i}`} aria-pressed={i === s.fdSel} onClick={() => act.selectFlood(i)}>
+            <span className="it-n">{i + 1}</span><span className="it-name">{x.countries || x.event}<small>{fullDay(x.acquired_utc)}</small></span><span /><span className="it-p">{x.scores ? x.scores.iou.toFixed(2) : ''}<small>{x.scores ? 'overlap' : ''}</small></span>
+          </button></li>
+        ))}
+      </ul>
+    </section>
+    <section className="fp fp3 sp-fp3 fd-fp3" data-anchor=".num" aria-label="Scores">
+      <div className="pbg" aria-hidden="true" />
+      <div className="sp-now">
+        <div className="pr"><div className="num mv-num"><AnimText className="fn" value={ex ? Math.round(ex.flood_km2) : 0} /><span className="pct">km²</span></div><span className="pr-l" data-k="plabel">flood mapped</span></div>
+      </div>
+      <div className="sp-race pc">
+        <div><span>Model mapped<b>{ex ? km(ex.flood_km2) : ''}</b></span><div className="sp-bar"><i className="fd-bar-m" style={{ width: `${ex ? (ex.flood_km2 / top) * 100 : 0}%` }} /></div></div>
+        <div><span>Really flooded<b>{sc ? km(sc.true_km2) : ''}</b></span><div className="sp-bar"><i className="sp-bar-b" style={{ width: `${sc ? (sc.true_km2 / top) * 100 : 0}%` }} /></div></div>
+      </div>
+      {T && H && (
+        <div className="fd-all pc">
+          <b>On all unseen floods</b>
+          <span>Overlap {T.iou.toFixed(2)} on {T.events} older floods and {H.iou.toFixed(2)} on {H.events} from 2026, vs {T.threshold_iou.toFixed(2)} and {H.threshold_iou.toFixed(2)} for a simple radar-brightness rule.</span>
+          <span>It over-maps: {Math.round(T.area_km2.predicted)} km² called flood where {Math.round(T.area_km2.true)} km² flooded, mostly rivers and lakes. A first baseline, not a finished detector.</span>
+        </div>
+      )}
+    </section>
+    <ZoomStack act={act} />
+    <Attr cls="mv-attr" hz={s.hz} mode={s.mode} live={false} theme={s.theme} />
+  </>
+}
+
 const MapView = forwardRef(function MapView({ s, act }, ref) {
   const panels = s.hz === 'fire' && s.mode === 'model' ? <ModelPanels s={s} act={act} />
-    : s.hz === 'fire' && s.mode === 'spread' ? <SpreadPanels s={s} act={act} /> : <LivePanels s={s} act={act} />
+    : s.hz === 'fire' && s.mode === 'spread' ? <SpreadPanels s={s} act={act} />
+    : s.hz === 'flood' && s.mode === 'detect' ? <FloodPanels s={s} act={act} /> : <LivePanels s={s} act={act} />
   return <main className="layer mv-layer" ref={ref} aria-label="Map view">{panels}</main>
 })
 

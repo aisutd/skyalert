@@ -133,7 +133,6 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 0; width: 100%; }
 /* ---------- Leaflet map (Esri tiles), themed ---------- */
 .lmap { position: absolute; inset: 0; z-index: 0; isolation: isolate; background: var(--map-land); }   /* isolation keeps Leaflet's panes below the panels */
 .lmap.leaflet-container { font: inherit; background: var(--map-land); }
-.lmap .leaflet-overlay-pane canvas:not(.leaflet-image-layer) { transition: opacity .2s; } .lmap.is-flying .leaflet-overlay-pane canvas:not(.leaflet-image-layer) { opacity: 0; transition: none; }   /* the dot canvas is CSS-scaled mid-flight, so hide it until the flight ends */
 .lmap svg.fallback { width: 100%; height: 100%; display: block; }
 .m-cell { opacity: var(--cell-op); }
 .m-cell.l1 { fill: var(--r1); } .m-cell.l2 { fill: var(--r2); } .m-cell.l3 { fill: var(--r3); } .m-cell.l4 { fill: var(--r4); }
@@ -483,11 +482,11 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 0; width: 100%; }
 }
 
 /* Spread model on a past fire (MapView SpreadPanels, lib/spreadExamples.js drawPast) */
-.ly-sp-today { border: 2px solid var(--ink); border-radius: 2px; }
-.ly-sp-forecast { border-radius: 3px; background: rgba(229, 72, 58, .78); }
+.ly-sp-today { border-radius: 0; background: rgba(229, 72, 58, .45); }   /* the live close-up's soft tiles (lib/spreadExamples.js drawLiveTiles) */
+.ly-sp-forecast { border-radius: 0; background: rgba(245, 140, 40, .47); }
 .ly-sp-actual { border-radius: 2px; background: #2a78d6; transform: scale(.6); }
 .m-sp-go { margin-top: 10px; align-self: flex-start; }
-.ly-sp-possible { border-radius: 3px; background: rgba(245, 160, 40, .42); }
+.ly-sp-possible { border-radius: 0; background: rgba(245, 140, 40, .23); }
 
 /* The selected live fire's spread forecast (MapView ForecastBox) */
 .fcb { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--hz-pale); }
@@ -508,9 +507,6 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 0; width: 100%; }
 @media (prefers-reduced-motion: reduce) { .dot-ring.pending::after { animation: none; } }
 .fcb-wait { color: var(--muted); }
 /* The forecast close-up in the selected fire's panel */
-.fcb-zoom { margin: 0; display: grid; gap: 3px; }
-.fcb-zoom img { display: block; width: 100%; max-width: 220px; height: auto; aspect-ratio: 1; border-radius: 6px; border: 1px solid var(--line); image-rendering: pixelated; }
-.fcb-zoom figcaption { font-size: 11px; color: var(--muted); }
 .fcb-go { justify-self: start; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--hz-deep); background: var(--surface); color: var(--hz-text); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; }
 .fcb-go:hover { background: var(--hz-pale); }
 
@@ -538,9 +534,11 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 0; width: 100%; }
 .sp-dial input, .sp-tl input { width: 100%; margin: 0; accent-color: var(--fire-deep); cursor: pointer; }
 .sp-own { border: 0; background: none; padding: 0; font-size: 12.5px; font-weight: 650; color: var(--fire-text); text-decoration: underline; cursor: pointer; }
 .sp-own:disabled { color: var(--faint); text-decoration: none; cursor: default; }
-.sp-tp { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
-.sp-pp { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--ink); color: var(--surface); display: grid; place-items: center; cursor: pointer; }
-.sp-pp svg { width: 15px; height: 15px; fill: currentColor; }
+.sp-tp { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; }
+.sp-tp .sp-pp { margin-top: calc(var(--sp-track, 16px) / 2 - 19px); }   /* centre the button on the slider, not on the slider + date labels */
+.sp-pp { width: 38px; height: 38px; border-radius: 50%; border: 0; background: none; color: var(--fire-deep); display: grid; place-items: center; cursor: pointer; }   /* just the orange icon, no disc */
+.sp-pp:hover { background: var(--surface-2); }
+.sp-pp svg { width: 20px; height: 20px; fill: currentColor; }
 .sp-pp .i-play { display: none; } .sp-pp[aria-pressed="false"] .i-play { display: block; } .sp-pp[aria-pressed="false"] .i-pause { display: none; }
 .sp-tl { display: grid; gap: 2px; }
 /* the bottom panel, in one row: number, race bars, then dial and timeline (the gauges are in the left panel) */
@@ -561,3 +559,14 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 0; width: 100%; }
   .sp-fp3 .sp-race, .sp-gs, .sp-fp3 .sp-dial, .sp-key, .sp-note { display: none; }
   .sp-fp3 .mv-num { font-size: 26px; }
 }
+
+/* ---------- flood detector on a past flood ---------- */
+:root { --fd-hit: #2F8CC2; --fd-miss: #F2A23A; --fd-false: #E5483A; } [data-theme="dark"] { --fd-hit: #65BCE8; --fd-miss: #FFC36B; --fd-false: #FF6F5E; }   /* as on the map (MapStage FLOOD_KIND) */
+.fd-key { display: grid; gap: 5px; } .fd-key li { justify-content: flex-start; } .fd-key b { margin-left: auto; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; }
+.fd-chk { font-size: 13px; font-weight: 600; color: var(--ink); }
+.sp-bar .fd-bar-m { background: var(--flood-mid); }
+.fp3.fd-fp3 { grid-template-columns: auto minmax(140px, 1fr) minmax(220px, 1.3fr); }
+.fd-all { display: grid; gap: 4px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.fd-all b { color: var(--ink); font-size: 13px; }
+@media (max-width: 1100px) and (min-width: 821px) { .fp3.fd-fp3 { grid-template-columns: auto minmax(0, 1fr); } }
+@media (max-width: 820px) { .fd-all { display: none; } }
