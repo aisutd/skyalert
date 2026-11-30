@@ -44,11 +44,12 @@ export function Risk({ l, cls = '' }) {                           // 'bare': bar
 }
 
 export function Kind({ D, it }) {
+  if (D.floodLive) return <span className="kd">{it && it.none ? 'No flooding' : 'Live river gauge'}</span>
   return D.live ? <span className="kd">{it && it.picked ? 'No fire' : 'Live fire'}</span> : <span className="kd"><i aria-hidden="true" />Predicted</span>
 }
 
 export function Legend({ D }) {
-  return <span className="lgd"><span><i />{D && D.live ? 'Past 24 h' : 'Observed'}</span><span className="lg-p"><i />{D && D.live ? 'Forecast' : 'Predicted'}</span></span>
+  return <span className="lgd"><span><i />{D && (D.live || D.floodLive) ? 'Past 24 h' : 'Observed'}</span><span className="lg-p"><i />{D && (D.live || D.floodLive) ? 'Forecast' : 'Predicted'}</span></span>
 }
 
 export function ConfRing({ conf, s, sw }) {
@@ -63,7 +64,7 @@ export function ConfRing({ conf, s, sw }) {
 }
 
 export function Layers({ D, layers, onLayer }) {
-  const keys = D.live ? ['observed', 'predicted'] : ['observed', 'predicted', 'context']
+  const keys = D.live || D.floodLive ? ['observed', 'predicted'] : ['observed', 'predicted', 'context']
   return (
     <fieldset className="lys">
       <legend className="sr-only">Map layers</legend>
@@ -88,6 +89,7 @@ export function Attr({ cls, hz, mode, live, theme }) {
   const src = hz === 'fire' && mode === 'model' ? 'Model output: SkyAlert fire detector on Landsat-8, Aug 27, 2020'
     : hz === 'fire' && mode === 'spread' ? 'Model output: SkyAlert spread model · Fires: NASA FIRMS, VIIRS NOAA-20 · Weather: gridMET · Terrain: AWS Terrain Tiles'
     : hz === 'flood' && mode === 'detect' ? 'Model output: SkyAlert flood detector · Radar: Copernicus Sentinel-1 · Flood labels: CEMS Rapid Mapping, via GEOID-Flood (CC BY 4.0)'
+    : hz === 'flood' && live ? 'Rivers: NOAA National Water Prediction Service · Flood alerts: National Weather Service'
     : live ? 'Fires: NASA FIRMS, VIIRS NOAA-20 · Weather: Open-Meteo · Places: © OpenStreetMap' : 'Sample overlay, not real data'
   return <p className={`attr ${cls}`} data-k="attr">{src} · {TILES[theme].attr}</p>
 }
@@ -98,16 +100,18 @@ export function AnimText({ value, className }) {                  // text that a
   return <span className={className} ref={ref} />
 }
 
-export const nowPct = (Sr) => f1(((Sr.obs.length - 1) / (Sr.obs.length + Sr.pred.length - 1)) * 100)
+const slotsOf = (Sr) => Math.max(Sr.obs.length + Sr.pred.length, Sr.slots || 0)   // slots: a series can keep room for a forecast it doesn't have
+export const nowPct = (Sr) => f1(((Sr.obs.length - 1) / Math.max(slotsOf(Sr) - 1, 1)) * 100)
 export function Chart({ series: Sr, layers: Ly, w, h, pad, bars, xlabels }) {
   const [pt, pr, pb, pl] = pad
-  const nObs = Sr.obs.length, n = nObs + Sr.pred.length, now = nObs - 1
+  const nObs = Sr.obs.length, n = slotsOf(Sr), now = nObs - 1
   if (!n) return null
-  const iw = w - pl - pr, ih = h - pt - pb, X = (i) => f1(pl + (iw * i) / (n - 1)), Y = (v) => f1(pt + ih * (1 - Math.min(v, Sr.max) / Sr.max))
+  const lo = Sr.min ?? 0                                          // flood gauges: river levels don't start at 0, so the chart sets its own bottom
+  const iw = w - pl - pr, ih = h - pt - pb, X = (i) => f1(pl + (iw * Math.max(i, 0)) / Math.max(n - 1, 1)), Y = (v) => f1(pt + ih * (1 - (Math.min(Math.max(v, lo), Sr.max) - lo) / (Sr.max - lo)))
   const showObs = Sr.live || Ly.observed, showPred = Sr.live || Ly.predicted, showTh = Sr.live || Ly.context   // live weather lines don't depend on the map layers
   const bw = (iw / (n - 1)) * 0.56, bmax = Sr.bars ? Math.max(...Sr.bars) : 1
   const up = Sr.spread ? Sr.pred.map((v, i) => `${X(nObs + i)} ${Y(Math.min(Sr.max, v + Sr.spread[i]))}`) : []
-  const dn = Sr.spread ? Sr.pred.map((v, i) => `${X(nObs + i)} ${Y(Math.max(0, v - Sr.spread[i]))}`).reverse() : []
+  const dn = Sr.spread ? Sr.pred.map((v, i) => `${X(nObs + i)} ${Y(Math.max(lo, v - Sr.spread[i]))}`).reverse() : []
   return (
     <svg className="chart" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${Sr.name}: the last 24 hours and the next 24 hours${Sr.live ? '' : ', sample data'}`}>
       {bars && Sr.bars && Ly.observed && Sr.bars.map((b, i) => { const bh = (ih * 0.4 * b) / bmax; return <rect key={i} className="c-bar" x={f1(X(i) - bw / 2)} y={f1(pt + ih - bh)} width={f1(bw)} height={f1(bh)} /> })}

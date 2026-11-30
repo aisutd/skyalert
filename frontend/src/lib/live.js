@@ -81,8 +81,8 @@ function seriesOf(it) {                                           // hour-by-hou
   const obs = h.filter((x) => x.past).map((x) => x.ffwi), pred = h.filter((x) => !x.past).map((x) => x.ffwi)
   return { name: 'Fire-weather index at this spot', max: 100, threshold: 50, live: true, obs: obs.length ? obs : pred.slice(0, 1), pred }
 }
-export const measFor = (D, sel) => (D.live ? measOf(D.items[sel]) : D.meas)
-export const seriesFor = (D, sel) => (D.live ? seriesOf(D.items[sel]) : D.series)
+export const measFor = (D, sel) => (D.live ? measOf(D.items[sel]) : D.floodLive ? D.items[sel].meas : D.meas)        // floodLive: each gauge brings its own (lib/floodLive.js)
+export const seriesFor = (D, sel) => (D.live ? seriesOf(D.items[sel]) : D.floodLive ? D.items[sel].series : D.series)
 
 // the sentence for one fire, shown in the right box above its details
 export function selHeadline(D, it) {

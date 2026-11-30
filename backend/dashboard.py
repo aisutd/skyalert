@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from backend import flood_detection, spread_forecast
+from backend import flood_detection, flood_live, spread_forecast
 from backend.fire_context import get_fire_context
 from main import CONFIDENCE_LABELS, DAY_RANGE, FIRMS_SOURCES, REGION_NAME, US_BOUNDS, fetch_fires
 
@@ -30,6 +30,11 @@ def get_data():
 
 
 app = FastAPI(title="SkyAlert")
+
+
+@app.on_event("startup")
+def start_flood_refresh():
+    flood_live.start()                                         # live flood data downloads in the background (backend/flood_live.py)
 
 
 # OUR API: /api/summary. Detection count, region and dates. Not used by the React app right now (its stat cards were replaced)
@@ -140,6 +145,19 @@ def flood_detection_truth(sample_id: str):
     if path is None:
         raise HTTPException(status_code=404, detail=f"no comparison with the real flood for {sample_id}")
     return FileResponse(path, media_type="application/geo+json")
+
+
+# OUR API: /api/floods. River gauges at or above action stage across the US, worst first, each with its flood
+# stages and water level 24 h back and ahead (NOAA National Water Prediction Service, backend/flood_live.py)
+@app.get("/api/floods")
+def floods():
+    return flood_live.floods()
+
+
+# OUR API: /api/flood-alerts. Active NWS flood warnings, watches and advisories as GeoJSON (backend/flood_live.py)
+@app.get("/api/flood-alerts")
+def flood_alerts():
+    return flood_live.alerts()
 
 
 # The standalone HTML prototype (prototype/index.html). Served from here so the page

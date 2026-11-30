@@ -25,13 +25,14 @@ function FireDots({ fires }) {                                    // today's FIR
 // stands on a short stem just north of the forecast squares instead of covering them
 function NumberedMarkers({ D, hz, sel, focus, lift, onSelect }) {
   return D.items.map((it, i) => {
+    if (it.none) return null                                      // "no flooding" has no place on the map
     const on = i === sel, up = on && lift
     const icon = L.divIcon({
       className: 'lm-mk' + (on ? ' on' : '') + (on && focus && !up ? ' lm-focus' : '') + (up ? ' lm-up' : ''),
       iconSize: [24, 24], iconAnchor: up ? [12, 44] : [12, 12],
       html: `<span class="lm-k">${i + 1}</span><span class="lm-lab">${it.name.replace(/</g, '&lt;')}${up ? ` · forecast for ${lift.day}` : ''}</span>`,
     })
-    return <Marker key={`${hz}-${i}`} position={up ? lift.pos : it.latlng || sketchToLatLng(hz, it.pos)} icon={icon} title={`${it.name}, ${RISK[it.risk]} ${D.live ? 'fire-weather' : 'predicted'} risk`} zIndexOffset={on ? 500 : 0} eventHandlers={{ click: () => onSelect(i) }} />
+    return <Marker key={`${hz}-${i}`} position={up ? lift.pos : it.latlng || sketchToLatLng(hz, it.pos)} icon={icon} title={`${it.name}, ${RISK[it.risk]} ${D.live ? 'fire-weather' : D.floodLive ? 'flood' : 'predicted'} risk`} zIndexOffset={on ? 500 : 0} eventHandlers={{ click: () => onSelect(i) }} />
   })
 }
 
@@ -107,13 +108,29 @@ function FloodPast({ ex, compare, theme }) {                      // the flood d
   return <GeoJSON key={`${ex.id}-${truth}-${n}`} data={geo} style={style} interactive={false} />
 }
 
+// Today's floods: every river gauge at action stage or above as a dot (darker = worse; lighter on the dark map, as in
+// app.css --wr1..4), under the NWS flood warnings (solid), advisories and watches (dashed)
+const GAUGE = { light: ['', '#A7DDF3', '#65BCE8', '#3597CB', '#216B94'], dark: ['', '#2E5F7A', '#3597CB', '#65BCE8', '#A7DDF3'] }
+function alertStyle(f, theme) {
+  const c = theme === 'dark' ? '#65BCE8' : '#216B94', e = f.properties.event
+  if (e.endsWith('Warning')) return { color: c, weight: 1.4, opacity: 0.9, fillColor: c, fillOpacity: 0.18 }
+  if (e.endsWith('Watch')) return { color: c, weight: 1.2, opacity: 0.8, dashArray: '6 5', fillColor: c, fillOpacity: 0.05 }
+  return { color: c, weight: 1, opacity: 0.7, fillColor: c, fillOpacity: 0.1 }   // advisory
+}
+function FloodToday({ D, layers, theme, alerts }) {
+  return <>
+    {layers.predicted && alerts && <GeoJSON key={`${alerts.features.length}-${theme}`} data={alerts} style={(f) => alertStyle(f, theme)} interactive={false} />}
+    {layers.observed && D.gauges.map((g) => <CircleMarker key={g.id} center={[g.lat, g.lon]} radius={3 + g.level} pathOptions={{ color: theme === 'dark' ? '#1B1D21' : '#FFFFFF', weight: 1, fillColor: GAUGE[theme][g.level], fillOpacity: 1 }} interactive={false} />)}
+  </>
+}
+
 const RING = L.divIcon({ className: 'dot-ring', iconSize: [20, 20], iconAnchor: [10, 10] })
 const RING_PENDING = L.divIcon({ className: 'dot-ring pending', iconSize: [20, 20], iconAnchor: [10, 10] })
 
 // Once a forecast square (~1 km) is at least this many screen pixels tall you're "zoomed in close": the 1 km grid
 // shows around the fire and the selected marker steps off the squares
 const CLOSE_PX = 22
-function FireLayers({ s, act }) {                                // live fires (or the flood sample) inside the map, so it can follow the zoom
+function FireLayers({ s, act }) {                                // live fires, today's floods (or the samples) inside the map, so it can follow the zoom
   const map = useMap(), [zoom, setZoom] = useState(() => map.getZoom())
   useMapEvents({ zoomend: () => setZoom(map.getZoom()) })
   const { D, hz, layers } = s, it = D.items[s.sel]
@@ -140,7 +157,8 @@ function FireLayers({ s, act }) {                                // live fires (
     {/* The dot under the pointer (it can be clicked) and the one you just clicked while it loads */}
     {D.live && s.hoverDot && <Marker position={s.hoverDot} icon={RING} interactive={false} keyboard={false} />}
     {D.live && s.pendingDot && <Marker position={s.pendingDot} icon={RING_PENDING} interactive={false} keyboard={false} zIndexOffset={1000} />}
-    {!D.live && <SampleRaster hz={hz} layers={layers} />}
+    {D.floodLive && <FloodToday D={D} layers={layers} theme={s.theme} alerts={s.floodAlerts} />}
+    {!D.live && !D.floodLive && <SampleRaster hz={hz} layers={layers} />}
     <NumberedMarkers D={D} hz={hz} sel={s.sel} focus={s.focus} lift={lift} onSelect={act.select} />
   </>
 }

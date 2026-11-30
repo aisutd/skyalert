@@ -6,6 +6,7 @@ import { useMemo } from 'react'
 import { SPREAD_EXAMPLES, forecastFocus, longDay, pixelKm2 } from '../lib/spreadExamples.js'
 import { areaAt, burnedAt, onFrame, ownPct, paceFor, play, prepare, restart, score, seek, thrOf, toggle } from '../lib/spreadPlay.js'
 import { nf, pc0 } from '../lib/format.js'
+import { signedFt } from '../lib/floodLive.js'
 import { AnimText, Attr, Brand, Chart, DataBadge, HazardToggle, Kind, Layers, Legend, Risk, ThemeButton } from './bits.jsx'
 import { Back, Bars, Collapse } from './icons.jsx'
 
@@ -13,7 +14,7 @@ function TopRows({ s, act }) {                                    // brand row +
   return <>
     <div className="fp1-top">
       <div data-k="brand"><Brand /></div><span className="sp" />
-      <div data-k="smp"><DataBadge hz={s.hz} mode={s.mode} live={s.D.live} /></div>
+      <div data-k="smp"><DataBadge hz={s.hz} mode={s.mode} live={s.D.live || s.D.floodLive} /></div>
       <button type="button" className="thb dsi pc" data-act="data" aria-haspopup="dialog" aria-label="Model results" title="Model results" onClick={act.openData}><Bars /></button>
       <div data-k="thm"><ThemeButton theme={s.theme} onToggle={act.toggleTheme} /></div>
     </div>
@@ -22,7 +23,7 @@ function TopRows({ s, act }) {                                    // brand row +
       <button type="button" className="cta back" data-k="cta" data-act="back" onClick={act.back}><Back />Overview</button>
     </div>
     <div className="msw pc" role="group" aria-label="What the map shows">
-      {(s.hz === 'fire' ? [['live', 'Today, live'], ['spread', 'Spread, past fire']] : [['live', 'Sample forecast'], ['detect', 'Detection, past flood']])
+      {(s.hz === 'fire' ? [['live', 'Today, live'], ['spread', 'Spread, past fire']] : [['live', s.D.floodLive ? 'Today, live' : 'Sample forecast'], ['detect', 'Detection, past flood']])
         .map(([k, l]) => <button key={k} type="button" data-mode={k} aria-pressed={s.mode === k} onClick={() => act.setMode(k)}>{l}</button>)}
     </div>
   </>
@@ -98,7 +99,7 @@ function ModelPanels({ s, act }) {
       </div>
     </section>
     <ZoomStack act={act} />
-    <Attr cls="mv-attr" hz={s.hz} mode={s.mode} live={s.D.live} theme={s.theme} />
+    <Attr cls="mv-attr" hz={s.hz} mode={s.mode} live={s.D.live || s.D.floodLive} theme={s.theme} />
   </>
 }
 
@@ -129,12 +130,12 @@ function LivePanels({ s, act }) {
     <section className="fp fp1" data-anchor=".num" aria-label="Summary">
       <div className="pbg" aria-hidden="true" />
       <TopRows s={s} act={act} />
-      {D.live && D.topName ? <h2 data-k="selname">{D.topName}</h2> : <h2 className="pc">{D.headline}</h2>}
+      {(D.live || D.floodLive) && D.topName ? <h2 data-k="selname">{D.topName}</h2> : <h2 className="pc">{D.headline}</h2>}
       <hr className="pc" />
       <div className="fp1-row">
         <div data-k="risk"><Risk l={D.risk} cls="lg" /></div>
         <div className="pr"><div className="num mv-num"><AnimText className="fn" value={D.prob} /><span className="pct">{D.unit || '%'}</span></div><span className="pr-l" data-k="plabel">{D.regionLabel}</span></div>
-        <div className="cf" data-k="conf">{D.live ? <><span className="cf-n">{nf(D.count)}</span><span className="cf-l">fire detections</span></> : <><span className="cf-n">{D.conf}<span className="cf-u">%</span></span><span className="cf-l">model confidence</span></>}</div>
+        <div className="cf" data-k="conf">{D.floodLive ? <><span className="cf-n">{nf(D.count)}</span><span className="cf-l">gauges on alert</span></> : D.live ? <><span className="cf-n">{nf(D.count)}</span><span className="cf-l">fire detections</span></> : <><span className="cf-n">{D.conf}<span className="cf-u">%</span></span><span className="cf-l">model confidence</span></>}</div>
       </div>
       <hr className="pc" />
       <div data-k="layers"><Layers D={D} layers={s.layers} onLayer={act.setLayer} /></div>
@@ -149,12 +150,16 @@ function LivePanels({ s, act }) {
           <div><dt>Fire-weather index</dt><dd><AnimText className="fwi-n" value={it.fwi} /> / 100</dd></div>
           <div><dt>Model: fire {D.forecastDay ? `on ${D.forecastDay}` : 'next day'}</dt><dd>{it.pending ? 'Running the model…' : it.fc && it.fc.status === 'ok' ? `${it.prob}% within 2 km` : s.modelStatus.ready ? 'Inputs unavailable' : 'Waiting for weights'}</dd></div>
           <div><dt>{D.metricName}</dt><dd>{it.metric}</dd></div><div><dt>Evidence</dt><dd>{it.evidence}</dd></div>
+        </> : D.floodLive ? <>
+          <div><dt>Above flood stage</dt><dd>{signedFt(it.prob)}</dd></div><div><dt>Water level</dt><dd>{it.gauge ? `${it.gauge.stage ?? '—'} ft` : '—'}</dd></div>
+          <div><dt>{D.metricName}</dt><dd>{it.metric}</dd></div><div><dt>Where</dt><dd>{it.evidence}</dd></div>
         </> : <>
           <div><dt>Probability</dt><dd>{it.prob}%</dd></div><div><dt>Confidence</dt><dd>{it.conf}%</dd></div>
           <div><dt>{D.metricName}</dt><dd>{it.metric}</dd></div><div><dt>Evidence</dt><dd>{it.evidence}</dd></div>
         </>}
       </dl>
       <p className="selp-win pc">{it.window}</p>
+      {D.floodLive && it.gauge && <p className="selp-win pc"><a className="selp-link" href={it.gauge.url} target="_blank" rel="noreferrer">This gauge on NOAA's water site</a></p>}
       {D.live && it.fc && it.fc.status === 'ok' && <ForecastBox fc={it.fc} onZoom={act.zoomToForecast} />}
       {D.live && it.pending && <p className="fcb fcb-s pc" role="status">Running the spread model on this fire. Its forecast appears here in a few seconds.</p>}
       {D.live && it.reasons && it.reasons.length > 0 && <ul className="rs pc" aria-label="Why this risk level">{it.reasons.map((r, i) => <li key={i} className={`rs-${r.effect}`}>{r.text}</li>)}</ul>}
@@ -163,7 +168,7 @@ function LivePanels({ s, act }) {
       <ul className="its">
         {D.items.map((x, i) => (
           <li key={i}><button type="button" className={`it${i === sel ? ' on' : ''}`} data-k={`cell-${i}`} data-sel={i} aria-pressed={i === sel} onClick={() => act.select(i)}>
-            <span className="it-n">{i + 1}</span><span className="it-name">{x.name}<small>{x.id}</small></span><Risk l={x.risk} cls="bare" /><span className="it-p">{x.pending ? '…' : <>{x.prob}{D.live && !D.modelReady ? '' : '%'}</>}</span>
+            <span className="it-n">{i + 1}</span><span className="it-name">{x.name}<small>{x.id}</small></span><Risk l={x.risk} cls="bare" /><span className="it-p">{x.pending ? '…' : D.floodLive ? signedFt(x.prob) : <>{x.prob}{D.live && !D.modelReady ? '' : '%'}</>}</span>
           </button></li>
         ))}
       </ul>
@@ -174,7 +179,7 @@ function LivePanels({ s, act }) {
       <div className="fp3-c"><div className="fp3-h pc"><span>{series.name}</span><Legend D={D} /></div><div data-k="chart"><Chart series={series} layers={s.layers} w={460} h={120} pad={[10, 6, 22, 6]} bars xlabels /></div></div>
     </section>
     <ZoomStack act={act} />
-    <Attr cls="mv-attr" hz={s.hz} mode={s.mode} live={D.live} theme={s.theme} />
+    <Attr cls="mv-attr" hz={s.hz} mode={s.mode} live={D.live || D.floodLive} theme={s.theme} />
   </>
 }
 
@@ -270,7 +275,7 @@ function SpreadPanels({ s, act }) {                              // the spread m
       </div>
     </section>
     <ZoomStack act={act} />
-    <Attr cls="mv-attr" hz={s.hz} mode={s.mode} live={s.D.live} theme={s.theme} />
+    <Attr cls="mv-attr" hz={s.hz} mode={s.mode} live={s.D.live || s.D.floodLive} theme={s.theme} />
   </>
 }
 

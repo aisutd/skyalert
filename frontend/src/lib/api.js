@@ -10,6 +10,8 @@
 //   getForecast(lat,lon,day)-> GET /api/spread-forecast    ->  backend/spread_forecast.forecast() (models/spread_v2)
 //   getFloodDetection()    ->  GET /api/flood-detection    ->  backend/flood_detection.listing() (flood/, saved results)
 //   floodGeoURL(id)        ->  GET /api/flood-detection/{id}/flood.geojson
+//   getFloods()            ->  GET /api/floods             ->  backend/flood_live.floods() (NOAA river gauges in flood)
+//   getFloodAlerts()       ->  GET /api/flood-alerts       ->  backend/flood_live.alerts() (NWS flood alerts, GeoJSON)
 
 async function getJSON(url, ms) {                                 // GET with a timeout; throws on an error status
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms)
@@ -50,4 +52,7 @@ export function getFloodDetection() {
   if (!floodList) floodList = getJSON('/api/flood-detection', 20000).catch((err) => { floodList = null; return { status: 'unavailable', note: String(err), examples: [] } })
   return floodList
 }
+// Today's flooding river gauges. status "loading" while the backend's first download runs (~1 min after it starts)
+export const getFloods = () => getJSON('/api/floods', 20000)
+export const getFloodAlerts = () => getJSON('/api/flood-alerts', 30000)
 export const floodGeoURL = (id, truth = false) => `/api/flood-detection/${encodeURIComponent(id)}/${truth ? 'truth' : 'flood'}.geojson`   // truth: the model against the real flood

@@ -25,7 +25,7 @@ const Overview = forwardRef(function Overview({ s, act }, ref) {
         <div data-k="tog"><HazardToggle hz={hz} onSet={act.setHz} /></div>
         <span className="sp" />
         <button type="button" className="dsb pc" data-act="data" aria-haspopup="dialog" onClick={act.openData}><Bars /><span>Model results</span></button>
-        <div data-k="smp"><DataBadge hz={hz} mode={s.mode} live={D.live} /></div>
+        <div data-k="smp"><DataBadge hz={hz} mode={s.mode} live={D.live || D.floodLive} /></div>
         <div data-k="thm"><ThemeButton theme={s.theme} onToggle={act.toggleTheme} /></div>
       </header>
 
@@ -35,7 +35,7 @@ const Overview = forwardRef(function Overview({ s, act }, ref) {
         <p className="ov-cap" data-k="plabel">{D.probLabel}</p>
         <div className="ov-row">
           <div data-k="risk"><Risk l={it.risk} cls="xl" /></div>
-          <p className="ov-conf" data-k="conf">{D.live ? <><b className="ov-cnt">{nf(D.count)}</b> fire detections</> : <>Model confidence {it.conf}%<br />{D.model}</>}</p>
+          <p className="ov-conf" data-k="conf">{D.floodLive ? <><b className="ov-cnt">{nf(D.count)}</b> river gauges at action stage or above</> : D.live ? <><b className="ov-cnt">{nf(D.count)}</b> fire detections</> : <>Model confidence {it.conf}%<br />{D.model}</>}</p>
         </div>
         <button type="button" className="cta" data-k="cta" data-act="focus" onClick={act.focusMap}>Focus on the map <Expand /></button>
         {hz === 'fire'
@@ -45,7 +45,7 @@ const Overview = forwardRef(function Overview({ s, act }, ref) {
 
       <section className="ov-right" aria-label="Cells">
         <div className="ov-slot pc"><button type="button" className="ov-go" data-act="focus" aria-label="Focus on the map" title="Focus on the map" onClick={act.focusMap}><Expand /></button></div>
-        <Attr cls="ov-attr" hz={hz} mode={s.mode} live={D.live} theme={s.theme} />
+        <Attr cls="ov-attr" hz={hz} mode={s.mode} live={D.live || D.floodLive} theme={s.theme} />
         <ul className="ov-cells" ref={cells}>
           {D.items.slice(0, 3).map((x, i) => (
             <li key={i}><button type="button" className="ov-cell" data-k={`cell-${i}`} data-sel={i} aria-pressed={i === sel} onClick={() => act.select(i)}><b>{i + 1}</b>{x.name} · {RISK[x.risk]}</button></li>
