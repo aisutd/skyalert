@@ -14,7 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RESULT_DIRS = [ROOT / "flood" / "examples", ROOT / "data" / "flood" / "results"]   # committed examples first, then ones made here
 REPORT = ROOT / "flood" / "examples" / "evaluation" / "report.json"
-MANIFEST = ROOT / "flood" / "examples" / "manifest.csv"
+BUNDLE = ROOT / "flood" / "examples" / "evaluation" / "bundle.json"   # the model card: data, training and decision rule
+MANIFEST = next((p for p in (ROOT / "flood" / "examples" / "manifest_v2.csv", ROOT / "flood" / "examples" / "manifest.csv") if p.exists()), ROOT / "flood" / "examples" / "manifest_v2.csv")   # v2 (Nov 19) renamed it
 BUNDLES = ROOT / "data" / "flood" / "bundles"
 TRUTH = ROOT / "flood" / "truth"                                  # model vs the real flood, per tile (python -m demos.flood_truth)
 
@@ -62,8 +63,14 @@ def _summary():                                                   # pooled score
         p = m["chosen"]["pooled"]
         out["splits"][split] = {"description": block["description"], "tiles": m["chosen"]["tiles"], "events": m["chosen"]["events"],
                                 "iou": p["flood_iou"], "precision": p["flood_precision"], "recall": p["flood_recall"],
-                                "threshold_iou": m["threshold"]["pooled"]["flood_iou"], "area_km2": m["chosen"]["area_km2"],
-                                "dry_alarms": m["chosen"]["dry_scenes"]}
+                                "threshold_iou": (m.get("baseline") or m.get("threshold"))["pooled"]["flood_iou"], "area_km2": m["chosen"]["area_km2"],
+                                "dry_alarms": m["chosen"]["dry_scenes"], "permwater_called_flood": p.get("permwater_called_flood")}
+    b = json.loads(BUNDLE.read_text()) if BUNDLE.exists() else {}   # how it was trained, for the "Model results" dialog
+    if b:
+        out["training"] = {"dataset": b.get("dataset"), "sensor": b.get("input_schema", {}).get("sensor"), "pass": b.get("input_schema", {}).get("pass"),
+                           "train_tiles": b.get("train_tiles"), "train_events": len(b.get("train_events") or []), "val_tiles": b.get("val_tiles"), "val_events": len(b.get("val_events") or []),   # the bundle lists the event IDs; the UI needs counts
+                           "epoch": b.get("training", {}).get("selected_epoch"), "minutes": round(b.get("training", {}).get("seconds", 0) / 60), "decision": b.get("decision"),
+                           "created_utc": b.get("created_utc")}
     return out
 
 

@@ -337,9 +337,9 @@ function FloodPanels({ s, act }) {                               // the flood de
       </div>
       {T && H && (
         <div className="fd-all pc">
-          <b>On all unseen floods</b>
-          <span>Overlap {T.iou.toFixed(2)} on {T.events} older floods and {H.iou.toFixed(2)} on {H.events} from 2026, vs {T.threshold_iou.toFixed(2)} and {H.threshold_iou.toFixed(2)} for a simple radar-brightness rule.</span>
-          <span>It over-maps: {Math.round(T.area_km2.predicted)} km² called flood where {Math.round(T.area_km2.true)} km² flooded, mostly rivers and lakes. A first baseline, not a finished detector.</span>
+          <b>On all unseen floods (model v2)</b>
+          <span>Finds {Math.round(T.recall * 100)}% of the flooding on {T.events} older floods and {Math.round(H.recall * 100)}% on {H.events} from 2026. Overlap {T.iou.toFixed(2)} and {H.iou.toFixed(2)}, vs {T.threshold_iou.toFixed(2)} and {H.threshold_iou.toFixed(2)} for a simple radar-brightness rule.</span>
+          <span>It still over-maps: {Math.round(T.area_km2.predicted)} km² called flood where {Math.round(T.area_km2.true)} km² flooded, mostly rivers and lakes. Better than the first baseline, not a finished detector.</span>
         </div>
       )}
     </section>
