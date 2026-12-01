@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+requests
+numpy
+pandas
+python-dotenv
+Pillow
+shapely
+h5py
