@@ -63,6 +63,26 @@ function drawGrid(fc, layers, theme, view = {}) {
 }
 export const drawPast = (fc, layers, theme) => drawGrid(fc, layers, theme)
 
+// The selected live fire on the map: soft, see-through square tiles with no borders. Burning now is red; tomorrow's
+// chance is orange, stronger where the model is surer (from 5%). Drawn large (32 px a square) so the edges stay
+// crisp when the map stretches the picture as you zoom in.
+// view = { r0, c0, size, cell, background } crops and enlarges it, for the close-up in the panel.
+export function drawLiveTiles(fc, view = {}) {
+  const { r0 = 0, c0 = 0, size = fc.size, cell = 32, background = null } = view
+  const c = document.createElement('canvas')
+  c.width = c.height = size * cell
+  const g = c.getContext('2d'), gap = Math.max(1, Math.round(cell / 16))
+  if (background) { g.fillStyle = background; g.fillRect(0, 0, c.width, c.height) }
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const r = r0 + y, k = c0 + x, p = fc.probability[r][k], burning = fc.fire_today[r][k]
+    const a = burning ? 0.45 : fc.likely[r][k] ? 0.42 : p >= 0.05 ? 0.09 + 0.38 * Math.min(1, p / 0.5) : 0
+    if (!a) continue
+    g.fillStyle = burning ? `rgba(229, 72, 58, ${a})` : `rgba(245, 140, 40, ${a})`
+    g.fillRect(x * cell + gap, y * cell + gap, cell - 2 * gap, cell - 2 * gap)
+  }
+  return c.toDataURL('image/png')
+}
+
 // The part of the forecast worth looking at: this fire's squares (burning, likely or possible) plus a margin, at
 // least `min` squares across. "This fire" is the group of such squares nearest the clicked spot, which is the
 // centre of the 64 × 64 area (to within half a square); squares up to `gap` apart count as one fire. Other
@@ -110,14 +130,6 @@ export function forecastFocus(fc, { min = 9, margin = 2, gap = 2 } = {}) {
   return { r0, c0, size, bounds: [[north - size * dLat, west], [north, west + size * dLon]], counts, outside: total - inside }
 }
 
-// An enlarged view of the forecast around the fire, for the panel (the focus area above). px is the canvas
-// width, drawn at twice the size it's shown so it stays sharp. Returns { url, focus } (focus as forecastFocus gives it).
-export function drawCloseup(fc, theme, { px = 480 } = {}) {
-  const focus = forecastFocus(fc), { r0, c0, size } = focus
-  const cell = Math.max(2, Math.floor(px / size))
-  const background = theme === 'dark' ? '#2A2D33' : '#F3F1EC'
-  return { url: drawGrid(fc, { today: true, forecast: true, actual: false }, theme, { r0, c0, size, cell, background, grid: cell >= 6 }), focus }
-}
 
 // Just the 1 km grid over the focus area, to lay on the map when you're zoomed in close enough to count squares
 export function drawFocusGrid(fc, theme) {

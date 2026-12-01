@@ -21,11 +21,13 @@ export function stopAnim(el) { running.get(el)?.(); running.delete(el) }
 export function countUp(el, from, to, dur, delay = 0) {          // the number changes value while it travels
   if (!el) return
   stopAnim(el)
+  if (!Number.isFinite(from) || !Number.isFinite(to)) { el.textContent = to; return }   // e.g. "—": nothing to count
+  const dp = Number.isInteger(from) && Number.isInteger(to) ? 0 : 1   // flood heights keep their tenths (1.3 ft)
   const t0 = performance.now() + delay
   let raf = 0
   const step = (now) => {
     const t = Math.min(1, Math.max(0, (now - t0) / dur))
-    el.textContent = Math.round(from + (to - from) * easeIO(t))
+    el.textContent = t < 1 ? (from + (to - from) * easeIO(t)).toFixed(dp) : to   // lands on the exact value
     if (t < 1) raf = requestAnimationFrame(step)
     else running.delete(el)
   }

@@ -1,12 +1,13 @@
-// "Model results" dialog: the fire detector, the spread predictor, and the training data
+// "Model results" dialog: the fire detector, the spread predictor, the flood detector, and the training data
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MODEL, STATS, detectorTotals, scene } from '../lib/model.js'
 import { SPREAD_EXAMPLES, longDay } from '../lib/spreadExamples.js'
 import { nf, pc0 } from '../lib/format.js'
+import { getFloodDetection } from '../lib/api.js'
 import { ExImgs } from './MapView.jsx'
 import { FireIcon, XMark } from './icons.jsx'
 
-const TABS = [['detector', 'Fire today'], ['spread', "Tomorrow's risk"], ['training', 'Training data']]
+const TABS = [['detector', 'Fire today'], ['spread', "Tomorrow's risk"], ['flood', 'Flood detector'], ['training', 'Training data']]
 const UINT16 = 65535
 
 const Head = ({ eye, title, children }) => <header className="ds-hd"><div><p className="ds-eye">{eye}</p><h2 id="ds-title">{title}</h2><p className="ds-sub">{children}</p></div></header>
@@ -57,9 +58,57 @@ function Spread() {
   </>
 }
 
+function useFloodResults() {                                      // the flood detector's scores and model card, from /api/flood-detection (asked once)
+  const [d, setD] = useState(null)
+  useEffect(() => { let on = true; getFloodDetection().then((x) => { if (on) setD(x) }); return () => { on = false } }, [])
+  return d
+}
+const pct = (v) => `${Math.round(v * 100)}%`
+
+function FloodDetector() {
+  const d = useFloodResults(), sum = d && d.summary
+  if (!sum) return <Head eye="Model results · Flood detector" title={d ? 'No flood results yet' : 'Loading…'}>{d ? d.note || 'The flood evaluation report isn’t in this checkout.' : ''}</Head>
+  const T = sum.splits.test, H = sum.splits.heldout, tr = sum.training
+  const rows = [['Older floods', T], ['Floods from 2026', H]]
+  return <>
+    <Head eye="Model results · Flood detector" title="Mapping flood water from radar">From one Sentinel-1 radar image taken after a flood (radar sees through cloud), the model marks every 10 m square as flood, permanent water or dry. It shows where the water was at that moment, not a forecast.</Head>
+    <div className="tiles t3">
+      <Tile l="Flooding it found" v={`${pct(T.recall)} · ${pct(H.recall)}`} s={`Of the real flood area, on ${T.events} older floods · ${H.events} from 2026`} />
+      <Tile l="Its flood calls that were right" v={`${pct(T.precision)} · ${pct(H.precision)}`} s="Same floods. Most of the rest was rivers and lakes" />
+      <Tile l="Overlap with the real flood" v={`${T.iou.toFixed(2)} vs ${T.threshold_iou.toFixed(2)}`} s={`IoU, vs a simple radar-brightness rule; ${H.iou.toFixed(2)} vs ${H.threshold_iou.toFixed(2)} on 2026 floods`} />
+    </div>
+    <section className="cs" aria-labelledby="fd1">
+      <div className="cs-hd"><h3 id="fd1">On floods it never saw</h3></div>
+      <p className="cs-tk">It was tuned to find flooding rather than to avoid false alarms, so it over-maps: on the older floods it called {Math.round(T.area_km2.predicted)} km² flood where {Math.round(T.area_km2.true)} km² really flooded, mostly by calling permanent rivers and lakes flood{T.permwater_called_flood != null ? ` (${pct(T.permwater_called_flood)} of them)` : ''}. On {T.dry_alarms.count} scenes with no flood at all, it raised a false alarm on {T.dry_alarms.with_false_alarm}.</p>
+      <div className="tbl-wrap"><table className="tbl">
+        <thead><tr><th className="tl">Held-out set</th><th>Floods</th><th>Radar tiles</th><th>Found</th><th>Right</th><th>Overlap</th><th>Radar rule</th><th>Dry scenes with a false alarm</th></tr></thead>
+        <tbody>{rows.map(([l, x]) => <tr key={l}><td className="tl">{l}</td><td>{x.events}</td><td>{x.tiles}</td><td>{pct(x.recall)}</td><td>{pct(x.precision)}</td><td>{x.iou.toFixed(2)}</td><td>{x.threshold_iou.toFixed(2)}</td><td>{x.dry_alarms.with_false_alarm} of {x.dry_alarms.count}</td></tr>)}</tbody>
+      </table></div>
+      <p className="cs-tk">On the map, open <b>Flood → Detection, past flood</b> to see a held-out flood coloured by what it got right, missed and called flood that was dry.</p>
+    </section>
+    <p className="ds-note">Model {sum.model_version}{tr ? `, trained ${tr.minutes} min, best at epoch ${tr.epoch}` : ''}. Scores: flood/examples/evaluation/report.md. Its weights aren’t in the repo, so the app shows its saved results.</p>
+  </>
+}
+
+function FloodTraining() {
+  const d = useFloodResults(), tr = d && d.summary && d.summary.training, sp = d && d.summary && d.summary.splits
+  if (!tr) return <Head eye="Training data · Flood" title={d ? 'No flood training record' : 'Loading…'}>{d ? 'The flood model card (flood/examples/evaluation/bundle.json) isn’t in this checkout.' : ''}</Head>
+  return <>
+    <Head eye="Training data · Flood" title={tr.dataset}>EU emergency flood maps (Copernicus EMS) paired with {tr.sensor} radar, {tr.pass}. Read from <code>flood/examples/evaluation/bundle.json</code>.</Head>
+    <div className="tiles">
+      <Tile l="Training" v={<>{tr.train_tiles}<u>tiles</u></>} s={`${tr.train_events} flood events`} />
+      <Tile l="Tuning (validation)" v={<>{tr.val_tiles}<u>tiles</u></>} s={`${tr.val_events} other events; picks the model and its threshold`} />
+      <Tile l="Test" v={<>{sp.test.tiles}<u>tiles</u></>} s={`${sp.test.events} events, scored once`} />
+      <Tile l="2026 floods" v={<>{sp.heldout.tiles}<u>tiles</u></>} s={`${sp.heldout.events} events, newer than all training`} />
+    </div>
+    <p className="ds-note">Each flood event sits in one set only, so the scores come from floods the model never saw. Decision rule: {tr.decision}.</p>
+  </>
+}
+
 function Training({ hz, onShowFire, setTip }) {
   const [table, setTable] = useState({ fire: false, bands: false })
   const T = STATS[hz]
+  if (hz === 'flood') return <FloodTraining />
   if (!T) return <>
     <Head eye="Training data · Flood" title="No flood dataset loaded yet">Run the flood inspection script and its output will show here.</Head>
     <div className="ds-empty"><p>The fire dataset is available. Switch to Fire to see it.</p><button type="button" className="dsb" onClick={onShowFire}><FireIcon /><span>Show fire training data</span></button></div>
@@ -153,7 +202,7 @@ export default function ResultsDialog({ open, hz, onClose, onShowFire }) {
 
   useEffect(() => {                                               // the native <dialog>: modal, Escape closes it, focus is trapped
     const d = dlg.current
-    if (open && !d.open) { d.showModal(); d.scrollTop = 0; d.querySelector('[data-act="close"]')?.focus() }
+    if (open && !d.open) { setTab(hz === 'flood' ? 'flood' : 'detector'); d.showModal(); d.scrollTop = 0; d.querySelector('[data-act="close"]')?.focus() }
     else if (!open && d.open) d.close()
   }, [open])
 
@@ -166,7 +215,7 @@ export default function ResultsDialog({ open, hz, onClose, onShowFire }) {
   }
 
   return (
-    <dialog className="ds" ref={dlg} aria-labelledby="ds-title" data-hz={tab === 'training' ? hz : 'fire'} onClose={() => { setTip(null); onClose() }}
+    <dialog className="ds" ref={dlg} aria-labelledby="ds-title" data-hz={tab === 'training' ? hz : tab === 'flood' ? 'flood' : 'fire'} onClose={() => { setTip(null); onClose() }}
       onClick={(e) => { if (e.target === dlg.current) onClose() }} onKeyDown={onKey} onScroll={() => setTip(null)}>
       {open && <div className="ds-in">
         <div className="ds-bar">
@@ -177,7 +226,7 @@ export default function ResultsDialog({ open, hz, onClose, onShowFire }) {
           <button type="button" className="thb" data-act="close" aria-label="Close" title="Close" onClick={onClose}><XMark /></button>
         </div>
         <div className="ds-body" role="tabpanel">
-          {tab === 'detector' ? <Detector /> : tab === 'spread' ? <Spread /> : <Training hz={hz} onShowFire={onShowFire} setTip={setTip} />}
+          {tab === 'detector' ? <Detector /> : tab === 'spread' ? <Spread /> : tab === 'flood' ? <FloodDetector /> : <Training hz={hz} onShowFire={onShowFire} setTip={setTip} />}
         </div>
       </div>}
       <Tip tip={tip} />

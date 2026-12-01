@@ -1,4 +1,4 @@
-// Sample data, shown for Flood (no live flood source yet) and for Fire when the backend can't be reached
+// Sample data, shown when the backend can't be reached (and for Flood until today's river gauges have loaded)
 
 export const SAMPLE = {
   fire: {

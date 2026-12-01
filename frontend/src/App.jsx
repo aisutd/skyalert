@@ -12,30 +12,36 @@ import { RISK, REDUCE, countUp, rollCoords, store } from './lib/format.js'
 import { SAMPLE, sketchBounds, sketchToLatLng } from './lib/sample.js'
 import { MODEL, modelBounds } from './lib/model.js'
 import { US, buildLive, clusterAround } from './lib/live.js'
-import { getFires, getForecast, getModelStatus } from './lib/api.js'
+import { getFires, getFloodAlerts, getFloodDetection, getFloods, getForecast, getModelStatus } from './lib/api.js'
+import { buildFloodLive } from './lib/floodLive.js'
 import { SPREAD_EXAMPLES, forecastFocus } from './lib/spreadExamples.js'
 
 const TOP_N = 5                                                   // the map view zooms to the 5 highest-index fires; the list still shows all of them
 const MOVE = 740                                                  // ms the shared pieces take to fly between layouts
 const FULL = 'inset(0px 0px 0px 0px round 0px)'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const PHONE = matchMedia('(max-width: 820px)')                    // the phone layout in app.css
 
 export default function App() {
   const [theme, setTheme] = useState(() => store.get('theme') || 'light')   // light unless you've picked dark before; the system theme is ignored
   const [hz, setHzState] = useState('fire')
   const [sel, setSel] = useState(0)
   const [focus, setFocus] = useState(false)                       // map view zoomed to one picked fire instead of the top 5
-  const [mode, setModeState] = useState('live')                   // Fire only: 'live' (today), 'model' (the detector on a past fire) or 'spread' (the spread model on a past fire)
+  const [mode, setModeState] = useState('live')                   // Fire: 'live' (today), 'model' (the detector on a past fire) or 'spread' (the spread model on a past fire). Flood: 'live' (today's river gauges) or 'detect' (the flood detector on a past flood)
   const [mSel, setMSel] = useState(0)
   const [layers, setLayers] = useState({ observed: true, predicted: true, context: true })
   const [mLayers, setMLayers] = useState({ sat: false, label: true, model: true })
   const [spSel, setSpSel] = useState(0)                           // which past fire the spread model is shown on (lib/spreadExamples.js)
   const [spFc, setSpFc] = useState(null)                          // its forecast from /api/spread-forecast?day=, null while loading
-  const [spLayers, setSpLayers] = useState({ today: true, forecast: true, actual: true })
+  const [fd, setFd] = useState(null)                              // the flood detector's saved results from /api/flood-detection, null while loading
+  const [fdSel, setFdSel] = useState(0)                           // which past flood is shown
+  const [fdCompare, setFdCompare] = useState(true)                // colour the map by right / missed / false alarm against the real flood
   const [hoverDot, setHoverDot] = useState(null)                  // [lat, lon] of the fire dot under the pointer (clickable)
   const [pendingDot, setPendingDot] = useState(null)              // [lat, lon] of the dot you clicked, while it loads
   const [live, setLive] = useState(null)                          // today's fire data, built from /api/fires + /api/fire-context
   const [fires, setFires] = useState([])
+  const [floodLive, setFloodLive] = useState(null)                // today's flooding river gauges, built from /api/floods (sample data until it arrives)
+  const [floodAlerts, setFloodAlerts] = useState(null)            // active NWS flood alerts (GeoJSON) from /api/flood-alerts
   const [modelStatus, setModelStatus] = useState({ ready: false })
   const [phase, setPhase] = useState('loading')                   // loading → fading (loader fades out) → ready
   const [banner, setBanner] = useState(null)
@@ -49,8 +55,8 @@ export default function App() {
   const area = useRef(L.latLngBounds(US))                         // the area the fire list covers: the whole US at first, then what's on the map
   const pick = useRef(null)                                       // a clicked fire dot or spot, which joins the list
   const ownMove = useRef(false), ownMoveT = useRef(0), areaT = useRef(0)   // ownMove: the app is moving the map itself, so don't re-list
-  const D = hz === 'fire' ? live || SAMPLE.fire : SAMPLE.flood
-  const S = useRef({}); S.current = { hz, sel, focus, mode, D, fires, modelStatus, spSel, spFc }   // latest state for the imperative code below
+  const D = hz === 'fire' ? live || SAMPLE.fire : floodLive || SAMPLE.flood
+  const S = useRef({}); S.current = { hz, sel, focus, mode, D, fires, modelStatus, spSel, spFc, fd, fdSel }   // latest state for the imperative code below
   const setMap = (m) => { mapRef.current = m; setMapState(m) }
 
   useLayoutEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
@@ -66,17 +72,23 @@ export default function App() {
       const fc = S.current.spFc, ex = SPREAD_EXAMPLES[S.current.spSel]
       return fc && fc.status === 'ok' ? L.latLngBounds([fc.bounds.south, fc.bounds.west], [fc.bounds.north, fc.bounds.east]) : L.latLng(ex.lat, ex.lon).toBounds(64000)
     }
+    if (hz === 'flood' && mode === 'detect') {                    // the past flood's radar image
+      const ex = S.current.fd && S.current.fd.examples[S.current.fdSel]
+      if (ex) { const [w, s, e, n] = ex.bounds; return L.latLngBounds([s, w], [n, e]) }
+    }
     const it = D.items[sel]
-    if (view.current === 'mv' && focus) return L.latLng(it.latlng || sketchToLatLng(hz, it.pos)).toBounds(30000)   // a fire picked from the list: ~30 km around it
+    if (view.current === 'mv' && focus) return it.fc && it.fc.status === 'ok' ? forecastFocus(it.fc).bounds : L.latLng(it.latlng || sketchToLatLng(hz, it.pos)).toBounds(30000)   // a fire picked from the list: close on its forecast squares, else ~30 km around it
     if (D.live) return view.current === 'mv' && D.items.length ? L.latLngBounds(D.items.slice(0, TOP_N).map((x) => x.latlng)).pad(0.15) : area.current
+    if (D.floodLive) return view.current === 'mv' && !D.items[0].none ? L.latLngBounds(D.items.slice(0, TOP_N).map((x) => x.latlng)).pad(0.15) : L.latLngBounds(US)   // the 5 worst gauges, or the whole US
     return L.latLngBounds(sketchBounds(hz))
   }
   function pads() {                                               // the part of the map the current layout leaves visible
     const W = app.current.clientWidth, H = app.current.clientHeight
     if (view.current === 'ov') { const r = rel(slot()); return { tl: [r.x + 12, r.y + 12], br: [W - r.x - r.w + 12, H - r.y - r.h + 12] } }
     const q = (c) => mv.current.querySelector(c), a = rel(q('.fp1')), b = rel(q('.fp2')), c = rel(q('.fp3'))
-    if (c.w > 0) { const left = a.x + a.w + 20, right = W - b.x + 20; return { tl: [W - left - right > 260 ? left : 24, 24], br: [right, H - c.y + 20] } }   // desktop: between the three panels
-    return { tl: [12, a.y + a.h + 10], br: [12, H - b.y + 10] }   // phone: between the top and bottom panels
+    if (c.w > 0 && !PHONE.matches) { const left = a.x + a.w + 20, right = W - b.x + 20; return { tl: [W - left - right > 260 ? left : 24, 24], br: [right, H - c.y + 20] } }   // desktop: between the three panels
+    const top = Math.max(a.y + a.h, c.w > 0 && c.y < H / 2 ? c.y + c.h : 0)   // phone: the past-fire and past-flood views stack a second panel under the top one
+    return { tl: [12, top + 10], br: [12, H - b.y + 10] }         // phone: between the top and bottom panels
   }
   function fitView(animate) {
     const m = mapRef.current
@@ -89,7 +101,7 @@ export default function App() {
     const release = (ms) => { clearTimeout(ownMoveT.current); ownMoveT.current = setTimeout(() => { ownMove.current = false }, ms) }
     const { tl, br } = pads(), { hz, mode, D, focus } = S.current
     m.invalidateSize(false)
-    const o = { paddingTopLeft: tl, paddingBottomRight: br, ...(view.current === 'mv' && !(hz === 'fire' && mode !== 'live') && (D.live || focus) ? { maxZoom: 9 } : {}) }   // cap zoom so close-together fires don't zoom to street level
+    const o = { paddingTopLeft: tl, paddingBottomRight: br, ...(view.current === 'mv' && mode === 'live' && (D.live || D.floodLive || focus) ? { maxZoom: focus ? 14 : 9 } : {}) }   // one picked fire zooms in close; the top 5 are capped so close-together fires don't zoom to street level
     if (animate && !REDUCE.matches) {
       const el = m.getContainer(), land = () => { clearTimeout(flyT.current); el.classList.remove('is-flying') }
       el.classList.add('is-flying')                               // the dot canvas is CSS-scaled mid-flight, so it hides until the flight ends
@@ -242,6 +254,27 @@ export default function App() {
     })()
   }, [])
 
+  useEffect(() => {                                               // today's floods load beside the fires; the flood view shows sample data until they arrive
+    let alive = true
+    ;(async () => {
+      while (alive) {                                             // the backend's first download takes ~30 s (minutes if NOAA is rate-limiting), so keep asking
+        let d = null
+        try { d = await getFloods() } catch { /* backend not up: the banner already says so */ }
+        if (d && d.status === 'ok') {
+          const fl = buildFloodLive(d)
+          while (busy.current) await sleep(80)                    // never swap the data mid-transition
+          if (!alive) return
+          flushSync(() => { setFloodLive(fl); if (S.current.hz === 'flood') setSel(0) })
+          if (S.current.hz === 'flood' && S.current.mode === 'live') fitView(true)
+          getFloodAlerts().then((a) => { if (alive) setFloodAlerts(a) }).catch(() => {})
+          return
+        }
+        await sleep(10000)
+      }
+    })()
+    return () => { alive = false }
+  }, [])                                                          // eslint-disable-line react-hooks/exhaustive-deps
+
   // ---------- first layout, and keeping the map fitted ----------
   const shown = phase !== 'loading'
   useLayoutEffect(() => { if (shown && mv.current && view.current === 'ov') { mv.current.hidden = true; mv.current.inert = true } }, [shown])
@@ -342,6 +375,18 @@ export default function App() {
     })
   }
 
+  // ---------- the flood detector on a past flood ----------
+  function loadFlood() {                                          // the saved results and their scores (asked once)
+    if (S.current.fd) return
+    setBusyText('Loading the flood detector’s results…')
+    getFloodDetection().then((d) => {
+      setBusyText(null)
+      flushSync(() => setFd(d))
+      if (S.current.hz === 'flood' && S.current.mode === 'detect' && view.current === 'mv') fitView(true)
+      setAnnounce(d.examples.length ? `${d.examples.length} past flood${d.examples.length > 1 ? 's' : ''} from the flood detector.` : 'No saved flood results yet.')
+    })
+  }
+
   // ---------- actions ----------
   const act = {
     setHz(h) {
@@ -357,21 +402,30 @@ export default function App() {
     openData() { setDsOpen(true) },
     focusMap() { go('mv') },
     back() { go('ov') },
-    openModel() { if (busy.current) return; flushSync(() => setModeState('model')); go('mv') },
+    openModel() { if (busy.current) return; flushSync(() => setModeState('spread')); loadSpread(S.current.spSel); go('mv') },   // the detector tab is gone, so this opens the spread model on a past fire
     setMode(m) {
       if (busy.current || m === S.current.mode) return
-      flushSync(() => { setModeState(m); setFocus(false) })
+      flushSync(() => { setModeState(m); setFocus(false); if (m === 'detect') setFdSel(0) })   // past floods always open on the first one
       if (m === 'spread') loadSpread(S.current.spSel)
+      if (m === 'detect') loadFlood()
       fitView(true)
       setAnnounce(m === 'model' ? 'Showing the fire detector on a past fire, Sequoia National Forest, August 2020.'
-        : m === 'spread' ? `Showing the spread model on a past fire, ${SPREAD_EXAMPLES[S.current.spSel].label}.` : "Showing today's live fires.")
+        : m === 'spread' ? `Showing the spread model on a past fire, ${SPREAD_EXAMPLES[S.current.spSel].label}.`
+        : m === 'detect' ? 'Showing the flood detector on a past flood.' : S.current.hz === 'flood' ? (S.current.D.floodLive ? "Showing today's flooding rivers." : 'Showing the sample flood forecast.') : "Showing today's live fires.")
+    },
+    setFdCompare(v) { setFdCompare(v) },
+    selectFlood(i) {
+      if (busy.current || i === S.current.fdSel) return
+      flushSync(() => setFdSel(i))
+      fitView(true)
+      const ex = S.current.fd.examples[i]
+      setAnnounce(`${ex.countries || ex.event}: the model mapped ${ex.flood_km2} square kilometres of flood.`)
     },
     selectSpread(i) {
       if (busy.current || i === S.current.spSel) return
       flushSync(() => setSpSel(i))
       loadSpread(i)
     },
-    setSpLayer(k, v) { setSpLayers((l) => ({ ...l, [k]: v })) },
     zoomToForecast() {                                            // fly in close on the selected fire's forecast squares (burning, likely, possible)
       const it = S.current.D.items[S.current.sel], m = mapRef.current
       if (busy.current || !m || !it || !it.fc || it.fc.status !== 'ok') return
@@ -396,7 +450,7 @@ export default function App() {
       const prev = D.items[sel], it = D.items[i]
       flushSync(() => { setSel(i); if (flyTo) setFocus(true) })
       if (flyTo) fitView(true)
-      if (view.current === 'ov' && !REDUCE.matches) countUp(ov.current.querySelector('.ov-num .fn'), prev.prob, it.prob, 420)
+      if (view.current === 'ov' && !REDUCE.matches && Number.isFinite(prev.prob) && Number.isFinite(it.prob)) countUp(ov.current.querySelector('.ov-num .fn'), prev.prob, it.prob, 420)
       if (view.current === 'mv') {
         rollCoords(mv.current.querySelector('.selp-id'), prev.id, it.id, 600)
         const fwi = mv.current.querySelector('.fwi-n')                // fire-weather index counts from the last fire's score
@@ -417,7 +471,7 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 
-  const s = { D, hz, sel, focus, mode, mSel, layers, mLayers, theme, fires, modelStatus, spSel, spFc, spLayers, hoverDot, pendingDot }
+  const s = { floodAlerts, D, hz, sel, focus, mode, mSel, layers, mLayers, theme, fires, modelStatus, spSel, spFc, fd, fdSel, fdCompare, hoverDot, pendingDot }
   return <>
     {shown && (
       <div className="app" ref={app} data-hz={hz}>

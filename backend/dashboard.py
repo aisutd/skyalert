@@ -4,10 +4,10 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from backend import spread_forecast
+from backend import flood_detection, flood_live, spread_forecast
 from backend.fire_context import get_fire_context
 from main import CONFIDENCE_LABELS, DAY_RANGE, FIRMS_SOURCES, REGION_NAME, US_BOUNDS, fetch_fires
 
@@ -30,6 +30,11 @@ def get_data():
 
 
 app = FastAPI(title="SkyAlert")
+
+
+@app.on_event("startup")
+def start_flood_refresh():
+    flood_live.start()                                         # live flood data downloads in the background (backend/flood_live.py)
 
 
 # OUR API: /api/summary. Detection count, region and dates. Not used by the React app right now (its stat cards were replaced)
@@ -114,6 +119,45 @@ def spread_forecast_endpoint(
         return spread_forecast.forecast(lat, lon, fire_day=day)
     except spread_forecast.ForecastUnavailable as error:
         return {"status": "inputs_unavailable", "note": str(error)}
+
+
+# OUR API: /api/flood-detection. The flood U-Net (flood/) on past floods it never trained on: saved results with
+# their scores, and whether the weights are here to run more (backend/flood_detection.py)
+@app.get("/api/flood-detection")
+def flood_detection_list():
+    return flood_detection.listing()
+
+
+# OUR API: /api/flood-detection/{id}/flood.geojson. The flood the model mapped on that radar image, as polygons
+@app.get("/api/flood-detection/{sample_id}/flood.geojson")
+def flood_detection_geojson(sample_id: str):
+    path = flood_detection.geojson_path(sample_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail=f"no saved flood result for {sample_id}")
+    return FileResponse(path, media_type="application/geo+json")
+
+
+# OUR API: /api/flood-detection/{id}/truth.geojson. The model against the real flood: areas it got right ("hit"),
+# missed ("miss") and called flood that was dry ("false"), from demos/flood_truth.py
+@app.get("/api/flood-detection/{sample_id}/truth.geojson")
+def flood_detection_truth(sample_id: str):
+    path = flood_detection.truth_path(sample_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail=f"no comparison with the real flood for {sample_id}")
+    return FileResponse(path, media_type="application/geo+json")
+
+
+# OUR API: /api/floods. River gauges at or above action stage across the US, worst first, each with its flood
+# stages and water level 24 h back and ahead (NOAA National Water Prediction Service, backend/flood_live.py)
+@app.get("/api/floods")
+def floods():
+    return flood_live.floods()
+
+
+# OUR API: /api/flood-alerts. Active NWS flood warnings, watches and advisories as GeoJSON (backend/flood_live.py)
+@app.get("/api/flood-alerts")
+def flood_alerts():
+    return flood_live.alerts()
 
 
 # The standalone HTML prototype (prototype/index.html). Served from here so the page
