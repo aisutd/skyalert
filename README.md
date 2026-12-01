@@ -4,6 +4,17 @@
 
 SkyAlert is a computer vision system for detecting wildfires and floods from satellite imagery. It uses a classifier to flag affected regions, a segmentation model to map damage at pixel level, and engineered satellite features to provide actionable information through an interactive dashboard.
 
+## Product status
+
+SkyAlert has four product areas, with different levels of live-data support:
+
+1. **Live Fire Monitoring** — live fire detections from NASA FIRMS, displayed in the React + React Leaflet dashboard.
+2. **Fire Detection Model** — historical Landsat-8 detection results and model demonstrations; this is not described here as a continuously running live satellite-inference service.
+3. **Fire Spread Forecasting** — next-day forecasts from the v2 model when its required fire, weather, terrain inputs and model assets are available. The API reports unavailable inputs rather than presenting a misleading forecast.
+4. **Flood Monitoring** — currently a frontend sample-data experience; a live flood-data pipeline and production flood model are not yet available in this documented setup.
+
+The API and integration guides use these same capability boundaries. The current FastAPI endpoints are fire-focused; no live flood endpoint is documented in `APIS.md`.
+
 ## Technologies
 
 - **Backend:** Python, FastAPI, pandas
@@ -314,8 +325,38 @@ docs/figures/                 Demo figures for presentations
 data/                         Downloaded datasets and trained weights, not committed
 ```
 
-## Docker (not needed yet)
+## Docker
 
-You do not need Docker to run anything in this repo. Use the Quick start steps above instead.
+Install and start Docker Desktop, then run from the repository root:
 
-`docker-compose.yml` is an empty placeholder. It starts a bare Linux container with no Python and no project code running, so it cannot run the backend, the frontend, or the notebooks. It is kept so the team can turn it into a real setup later.
+```sh
+cp .env.example .env
+# Edit .env and set FIRMS_MAP_KEY for live wildfire observations.
+docker compose up --build -d --wait
+```
+
+Open http://localhost:8080. Nginx serves the built React frontend and proxies
+`/api/` to FastAPI on the internal Docker network. The backend is not published
+on a host port. No Vite development server is needed.
+
+```sh
+python3 docker/smoke_test.py
+docker compose logs --tail=100
+docker compose down
+```
+
+The API health check verifies process readiness without contacting NASA. A blank
+key allows the UI, committed flood examples and model-status endpoints to start;
+live fire requests still require a valid key and network access. External flood
+feeds refresh in the background and may initially be unavailable.
+
+The image includes committed spread-model files and flood examples. Downloaded
+inputs and additional flood results persist in the `skyalert-data` volume mounted
+at `/app/data`; ordinary `down` preserves it. Do not use `down -v` unless you intend
+to delete those downloads/results. Training remains outside the serving containers.
+When adding downloaded flood bundles/results, copy them into this volume, rather
+than assuming the host's ignored `data/` directory is included in the image.
+
+This is a local Docker deployment bound to 127.0.0.1. Public hosting, DNS and HTTPS
+require deployment configuration on the team's hosting platform. Keep `.env` out
+of Git; it is also excluded from Docker build contexts.
