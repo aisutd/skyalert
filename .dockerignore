@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+.venv
+**/node_modules
+**/dist
+**/__pycache__
+data
+notebooks
+fires.html
+.DS_Store

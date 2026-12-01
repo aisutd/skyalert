@@ -32,6 +32,12 @@ def get_data():
 app = FastAPI(title="SkyAlert")
 
 
+@app.get("/api/health")
+def health():
+    """Process readiness; external data and models have separate status endpoints."""
+    return {"status": "ok"}
+
+
 @app.on_event("startup")
 def start_flood_refresh():
     flood_live.start()                                         # live flood data downloads in the background (backend/flood_live.py)
