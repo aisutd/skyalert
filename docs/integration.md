@@ -2,20 +2,6 @@
 
 **Flow:** FIRMS → fetch → clean → API → React map
 
-
-## Application architecture and product coverage
-
-The dashboard is a **React + React Leaflet** frontend. It requests JSON from the **FastAPI** service in `backend/dashboard.py`; Vite proxies frontend `/api` requests to `http://127.0.0.1:8000` during development. The flow below describes the live fire-detection path, not every product.
-
-SkyAlert presents four product areas:
-
-- **Live Fire Monitoring:** live NASA FIRMS detections flow through fetch and cleaning into `/api/fires`, then appear on the React Leaflet map.
-- **Fire Detection Model:** historical Landsat-8 model demonstrations/results are available; this guide does not claim a continuously running live inference endpoint.
-- **Fire Spread Forecasting:** `/api/spread-forecast` uses the v2 model when its required input data and model assets are available. If inputs are unavailable, the API reports that state instead of presenting a false forecast.
-- **Flood Monitoring:** currently represented by frontend sample data; this guide does not describe a live flood ingestion pipeline or production flood API.
-
-For the current endpoint inventory and external-provider details, see [APIS.md](../APIS.md). For installation and launch commands, see [README.md](../README.md).
-
 Code below is shortened from the linked source files, with only brief comments included. Imports, constants, and map helpers are defined in those files.
 
 ## Fetch · [main.py](../main.py)
