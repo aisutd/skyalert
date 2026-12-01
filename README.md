@@ -85,7 +85,7 @@ SkyAlert has two parts that run at the same time:
 ### 2. Get the code
 
 ```bash
-git clone https://github.com/sharanVenu/skyalert12.git
+git clone https://github.com/aisutd/skyalert.git
 cd skyalert
 ```
 
