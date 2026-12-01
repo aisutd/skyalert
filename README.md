@@ -4,6 +4,17 @@
 
 SkyAlert is a computer vision system for detecting wildfires and floods from satellite imagery. It uses a classifier to flag affected regions, a segmentation model to map damage at pixel level, and engineered satellite features to provide actionable information through an interactive dashboard.
 
+## Product status
+
+SkyAlert has four product areas, with different levels of live-data support:
+
+1. **Live Fire Monitoring** — live fire detections from NASA FIRMS, displayed in the React + React Leaflet dashboard.
+2. **Fire Detection Model** — historical Landsat-8 detection results and model demonstrations; this is not described here as a continuously running live satellite-inference service.
+3. **Fire Spread Forecasting** — next-day forecasts from the v2 model when its required fire, weather, terrain inputs and model assets are available. The API reports unavailable inputs rather than presenting a misleading forecast.
+4. **Flood Monitoring** — currently a frontend sample-data experience; a live flood-data pipeline and production flood model are not yet available in this documented setup.
+
+The API and integration guides use these same capability boundaries. The current FastAPI endpoints are fire-focused; no live flood endpoint is documented in `APIS.md`.
+
 ## Technologies
 
 - **Backend:** Python, FastAPI, pandas
@@ -74,7 +85,7 @@ SkyAlert has two parts that run at the same time:
 ### 2. Get the code
 
 ```bash
-git clone https://github.com/aisutd/skyalert.git
+git clone https://github.com/sharanVenu/skyalert12.git
 cd skyalert
 ```
 
