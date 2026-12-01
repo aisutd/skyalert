@@ -2,19 +2,6 @@
 
 Everything the project calls, and everything it exposes.
 
-## Product coverage
-
-The application presents four product areas, but they do not all have the same live-data/API status:
-
-| Product | Current documented implementation | API coverage |
-|---|---|---|
-| **Live Fire Monitoring** | Live NASA FIRMS detections shown on the React + React Leaflet map. | `GET /api/fires`, `GET /api/summary`, and per-location fire context. |
-| **Fire Detection Model** | Historical Landsat-8 detection results and model demonstrations. | No dedicated live inference endpoint is listed below; model-result assets are used by the UI. |
-| **Fire Spread Forecasting** | Next-day spread model, when required inputs and model assets are available. | `GET /api/model-status` and `GET /api/spread-forecast`. |
-| **Flood Monitoring** | Sample-data frontend experience at present. | No live flood API endpoint is currently exposed/documented here. |
-
-**Architecture:** React + React Leaflet is the dashboard UI; FastAPI in `backend/dashboard.py` provides JSON endpoints. During local development, Vite proxies `/api` requests to the FastAPI server on port 8000. This file lists the external data providers and the API routes currently documented in the repository; it does not imply that every product has a live backend pipeline.
-
 ## External APIs (data we pull in)
 
 | API | Used for | Key needed? | Limits / notes | Where in code |
