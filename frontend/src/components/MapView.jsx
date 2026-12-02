@@ -75,7 +75,6 @@ function ModelPanels({ s, act }) {
       <div className="pbg" aria-hidden="true" />
       <div className="selp-top pc"><span className="kd">Fire detector · tile {s.mSel + 1}</span><span className="selp-id">{t.patch}</span></div>
       <h3 className="selp-name" data-k="selname">Caught {t.found} of {t.label} fire pixels</h3>
-      <div className="m-meter pc" role="img" aria-label={`${pc0(t.found, t.label)} of real fire found`}><i style={{ width: `${(t.found / t.label) * 100}%` }} /></div>
       <ExImgs k="det" i={s.mSel} alts={['Satellite view', 'Model', 'Correct answer']} className="ex-imgs pc" />
       <dl className="selp-dl pc">
         <div><dt>Real fire found</dt><dd>{pc0(t.found, t.label)}</dd></div><div><dt>Alerts that were real</dt><dd>{pc0(t.found, t.model)}</dd></div>
@@ -144,31 +143,18 @@ function LivePanels({ s, act }) {
       <div className="pbg" aria-hidden="true" />
       <div className="selp-top pc"><Kind D={D} it={it} /><AnimText className="selp-id" value={it.id} /></div>
       {D.live ? <h3 className="selp-name selp-head pc">{selHeadline(D, it)}</h3> : <h3 className="selp-name" data-k="selname">{it.name}</h3>}
-      <div className="pc"><Risk l={it.risk} /></div>
-      <dl className="selp-dl pc">
-        {D.live ? <>
-          <div><dt>Fire-weather index</dt><dd><AnimText className="fwi-n" value={it.fwi} /> / 100</dd></div>
-          <div><dt>Model: fire {D.forecastDay ? `on ${D.forecastDay}` : 'next day'}</dt><dd>{it.pending ? 'Running the model…' : it.fc && it.fc.status === 'ok' ? `${it.prob}% within 2 km` : s.modelStatus.ready ? 'Inputs unavailable' : 'Waiting for weights'}</dd></div>
-          <div><dt>{D.metricName}</dt><dd>{it.metric}</dd></div><div><dt>Evidence</dt><dd>{it.evidence}</dd></div>
-        </> : D.floodLive ? <>
-          <div><dt>Above flood stage</dt><dd>{signedFt(it.prob)}</dd></div><div><dt>Water level</dt><dd>{it.gauge ? `${it.gauge.stage ?? '—'} ft` : '—'}</dd></div>
-          <div><dt>{D.metricName}</dt><dd>{it.metric}</dd></div><div><dt>Where</dt><dd>{it.evidence}</dd></div>
-        </> : <>
+      {!D.floodLive && !D.live && <div className="pc"><Risk l={it.risk} /></div>}
+      {!D.live && !D.floodLive && <dl className="selp-dl pc">
           <div><dt>Probability</dt><dd>{it.prob}%</dd></div><div><dt>Confidence</dt><dd>{it.conf}%</dd></div>
           <div><dt>{D.metricName}</dt><dd>{it.metric}</dd></div><div><dt>Evidence</dt><dd>{it.evidence}</dd></div>
-        </>}
-      </dl>
-      <p className="selp-win pc">{it.window}</p>
-      {D.floodLive && it.gauge && <p className="selp-win pc"><a className="selp-link" href={it.gauge.url} target="_blank" rel="noreferrer">This gauge on NOAA's water site</a></p>}
-      {D.live && it.fc && it.fc.status === 'ok' && <ForecastBox fc={it.fc} onZoom={act.zoomToForecast} />}
-      {D.live && it.pending && <p className="fcb fcb-s pc" role="status">Running the spread model on this fire. Its forecast appears here in a few seconds.</p>}
-      {D.live && it.reasons && it.reasons.length > 0 && <ul className="rs pc" aria-label="Why this risk level">{it.reasons.map((r, i) => <li key={i} className={`rs-${r.effect}`}>{r.text}</li>)}</ul>}
+      </dl>}
+      {!D.live && !D.floodLive && <p className="selp-win pc">{it.window}</p>}
       <hr className="pc" />
       <h4 className="fp-h pc">{D.listTitle || `All cells, ${D.window.toLowerCase()}`}</h4>
       <ul className="its">
         {D.items.map((x, i) => (
           <li key={i}><button type="button" className={`it${i === sel ? ' on' : ''}`} data-k={`cell-${i}`} data-sel={i} aria-pressed={i === sel} onClick={() => act.select(i)}>
-            <span className="it-n">{i + 1}</span><span className="it-name">{x.name}<small>{x.id}</small></span><Risk l={x.risk} cls="bare" /><span className="it-p">{x.pending ? '…' : D.floodLive ? signedFt(x.prob) : <>{x.prob}{D.live && !D.modelReady ? '' : '%'}</>}</span>
+            <span className="it-n">{i + 1}</span><span className="it-name">{x.name}<small>{x.id}</small></span>{D.live ? <span /> : <Risk l={x.risk} cls="bare" />}<span className="it-p">{x.pending ? '…' : D.floodLive ? signedFt(x.prob) : <>{x.prob}{D.live && !D.modelReady ? '' : '%'}</>}</span>
           </button></li>
         ))}
       </ul>
@@ -187,7 +173,6 @@ function SpreadPanels({ s, act }) {                              // the spread m
   const ex = SPREAD_EXAMPLES[s.spSel], fc = s.spFc, ok = fc && fc.status === 'ok' && fc.check
   const k = ok ? fc.check : null, km2 = ok ? pixelKm2(fc) : 0, area = (px) => `${Math.round(px * km2)} km²`
   const T = MODEL.spread.test
-  const caughtPct = ok && k.new_fire_pixels ? Math.round((k.new_fire_caught_pixels / k.new_fire_pixels) * 100) : 0
   // Playback (lib/spreadPlay.js): the map and this panel follow one clock. The numbers that change every frame are
   // written straight to the page; React only redraws when the fire or the dial changes.
   const P = ok ? prepare(fc) : null, own = ok ? ownPct(P) : 26     // the model's own "sure enough" level, in percent chance of fire
@@ -228,14 +213,7 @@ function SpreadPanels({ s, act }) {                              // the spread m
       <div className="pbg" aria-hidden="true" />
       <div className="selp-top pc"><span className="kd">Spread model · past fire {s.spSel + 1}</span><span className="selp-id">{ex.day}</span></div>
       <h3 className="selp-name" data-k="selname">{ok ? `Forecast ${area(k.new_fire_caught_pixels)} of ${area(k.new_fire_pixels)} of new ground` : fc && fc.status !== 'ok' ? 'Forecast unavailable' : 'Running the model…'}</h3>
-      {ok && <div className="m-meter pc" role="img" aria-label={`${caughtPct}% of the new ground forecast`}><i style={{ width: `${caughtPct}%` }} /></div>}
-      {ok ? (
-        <dl className="selp-dl pc">
-          <div><dt>Burning on the fire day</dt><dd>{area(fc.fire_today_pixels)}</dd></div><div><dt>Model: likely next day</dt><dd>{area(fc.forecast_pixels)}</dd></div>
-          <div><dt>Actually burned</dt><dd>{area(k.burned_pixels)}</dd></div><div><dt>Overlap (IoU)</dt><dd>{k.model_iou.toFixed(2)} vs {k.persistence_iou.toFixed(2)}</dd></div>
-        </dl>
-      ) : fc && fc.status !== 'ok' ? <p className="selp-win pc">{fc.note}</p> : null}
-      <p className="selp-win pc">Held-out fires where the model caught the most spread: its best cases. On larger, growing fires overall it scores {T.growing.iou.toFixed(2)} vs {T.growing.stays.toFixed(2)}.</p>
+      {fc && fc.status !== 'ok' && <p className="selp-win pc">{fc.note}</p>}
       <hr className="pc" />
       <h4 className="fp-h pc">{SPREAD_EXAMPLES.length} past fires, {T.period}</h4>
       <ul className="its">
@@ -283,8 +261,7 @@ const fullDay = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'sho
 const km = (v) => `${v < 10 ? v.toFixed(1) : Math.round(v)} km²`
 
 function FloodPanels({ s, act }) {                               // the flood detector (flood/) on past floods it never trained on: saved results
-  const d = s.fd, ex = d && d.examples[s.fdSel], sc = ex && ex.scores, sum = d && d.summary
-  const T = sum && sum.splits.test, H = sum && sum.splits.heldout
+  const d = s.fd, ex = d && d.examples[s.fdSel], sc = ex && ex.scores
   const place = ex ? ex.countries || ex.event : ''
   const cmp = ex && s.fdCompare ? ex.compare_km2 : null              // right / missed / false alarm areas
   const top = ex ? Math.max(ex.flood_km2, sc ? sc.true_km2 : 0, 1) : 1
@@ -303,19 +280,11 @@ function FloodPanels({ s, act }) {                               // the flood de
           <li><i className="sp-k" style={{ background: 'var(--fd-false)' }} aria-hidden="true" />False alarm: called flood, was dry<b>{km(cmp.false)}</b></li>
         </ul>
       ) : <ul className="sp-key pc" aria-label="Map key"><li><i className="sp-k" style={{ background: 'var(--fd-hit)' }} aria-hidden="true" />Flood the model mapped</li></ul>}
-      <p className="sp-note pc">Mapped from one satellite radar image taken that day: where water was then, not a forecast.{cmp ? ' Real flood: EU emergency flood maps (Copernicus).' : ''}</p>
     </section>
     <section className="fp fp2" data-anchor=".selp-name" aria-label="Selected past flood">
       <div className="pbg" aria-hidden="true" />
       <div className="selp-top pc"><span className="kd">Flood detector · past flood {s.fdSel + 1}</span><span className="selp-id">{ex ? ex.id : ''}</span></div>
       <h3 className="selp-name" data-k="selname">{ex ? (sc ? `Mapped ${km(ex.flood_km2)}; ${km(sc.true_km2)} really flooded` : `Mapped ${km(ex.flood_km2)} of flood`) : d ? d.note || 'No results' : 'Loading…'}</h3>
-      {ex && (
-        <dl className="selp-dl pc">
-          <div><dt>Flood mapped</dt><dd>{km(ex.flood_km2)}</dd></div><div><dt>Really flooded</dt><dd>{sc ? km(sc.true_km2) : 'n/a'}</dd></div>
-          <div><dt>Rivers and lakes</dt><dd>{ex.permanent_water_km2 != null ? km(ex.permanent_water_km2) : 'n/a'}</dd></div><div><dt>Image usable</dt><dd>{Math.round(ex.valid_coverage * 100)}%</dd></div>
-        </dl>
-      )}
-      {d && !d.weights_ready && <p className="selp-win pc">The model’s weights aren’t on this computer yet, so these are its saved results. More floods appear once they’re added.</p>}
       <hr className="pc" />
       <h4 className="fp-h pc">{d ? `${d.examples.length} past flood${d.examples.length === 1 ? '' : 's'}, never seen in training` : 'Past floods'}</h4>
       <ul className="its">
@@ -335,13 +304,6 @@ function FloodPanels({ s, act }) {                               // the flood de
         <div><span>Model mapped<b>{ex ? km(ex.flood_km2) : ''}</b></span><div className="sp-bar"><i className="fd-bar-m" style={{ width: `${ex ? (ex.flood_km2 / top) * 100 : 0}%` }} /></div></div>
         <div><span>Really flooded<b>{sc ? km(sc.true_km2) : ''}</b></span><div className="sp-bar"><i className="sp-bar-b" style={{ width: `${sc ? (sc.true_km2 / top) * 100 : 0}%` }} /></div></div>
       </div>
-      {T && H && (
-        <div className="fd-all pc">
-          <b>On all unseen floods (model v2)</b>
-          <span>Finds {Math.round(T.recall * 100)}% of the flooding on {T.events} older floods and {Math.round(H.recall * 100)}% on {H.events} from 2026. Overlap {T.iou.toFixed(2)} and {H.iou.toFixed(2)}, vs {T.threshold_iou.toFixed(2)} and {H.threshold_iou.toFixed(2)} for a simple radar-brightness rule.</span>
-          <span>It still over-maps: {Math.round(T.area_km2.predicted)} km² called flood where {Math.round(T.area_km2.true)} km² flooded, mostly rivers and lakes. Better than the first baseline, not a finished detector.</span>
-        </div>
-      )}
     </section>
     <ZoomStack act={act} />
     <Attr cls="mv-attr" hz={s.hz} mode={s.mode} live={false} theme={s.theme} />

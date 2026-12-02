@@ -117,10 +117,17 @@ function alertStyle(f, theme) {
   if (e.endsWith('Watch')) return { color: c, weight: 1.2, opacity: 0.8, dashArray: '6 5', fillColor: c, fillOpacity: 0.05 }
   return { color: c, weight: 1, opacity: 0.7, fillColor: c, fillOpacity: 0.1 }   // advisory
 }
+const gaugeIcons = {}
+function gaugeIcon(level, theme) {                                // a marker, not a canvas circle: it keeps its size while the map flies
+  const k = `${level}-${theme}`, d = 2 * (3 + level) + 2
+  return gaugeIcons[k] ??= L.divIcon({ className: 'gauge-dot', iconSize: [d, d], iconAnchor: [d / 2, d / 2],
+    html: `<i style="background:${GAUGE[theme][level]};border-color:${theme === 'dark' ? '#1B1D21' : '#FFFFFF'}"></i>` })
+}
+
 function FloodToday({ D, layers, theme, alerts }) {
   return <>
     {layers.predicted && alerts && <GeoJSON key={`${alerts.features.length}-${theme}`} data={alerts} style={(f) => alertStyle(f, theme)} interactive={false} />}
-    {layers.observed && D.gauges.map((g) => <CircleMarker key={g.id} center={[g.lat, g.lon]} radius={3 + g.level} pathOptions={{ color: theme === 'dark' ? '#1B1D21' : '#FFFFFF', weight: 1, fillColor: GAUGE[theme][g.level], fillOpacity: 1 }} interactive={false} />)}
+    {layers.observed && D.gauges.map((g) => <Marker key={g.id} position={[g.lat, g.lon]} icon={gaugeIcon(g.level, theme)} interactive={false} keyboard={false} zIndexOffset={-1000} />)}
   </>
 }
 
