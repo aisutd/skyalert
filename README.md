@@ -357,6 +357,52 @@ to delete those downloads/results. Training remains outside the serving containe
 When adding downloaded flood bundles/results, copy them into this volume, rather
 than assuming the host's ignored `data/` directory is included in the image.
 
-This is a local Docker deployment bound to 127.0.0.1. Public hosting, DNS and HTTPS
-require deployment configuration on the team's hosting platform. Keep `.env` out
-of Git; it is also excluded from Docker build contexts.
+This is a local Docker deployment bound to 127.0.0.1. Keep `.env` out of Git; it is
+also excluded from Docker build contexts. For the public site, see the next section.
+
+## Public deployment (Vercel + Railway)
+
+Live site: https://skyalert-ais.vercel.app
+
+| part | host | config | what it runs |
+|---|---|---|---|
+| website | Vercel | `frontend/vercel.json` | the built React app; `/api/*` and `/prototype/*` are proxied to the API |
+| API | Railway | `.railway/railway.ts` | `docker/backend.Dockerfile` (the same image Docker Compose builds), health check `/api/health` |
+
+Vercel cannot run the API itself: it needs PyTorch (far over Vercel's function size limit)
+and keeps a background flood-feed refresh running. The browser only ever talks to the
+Vercel domain, so no CORS setup is needed, like the nginx proxy in Docker Compose.
+
+Both deploy from `main` on GitHub once the one-time setup below is done.
+
+One-time setup (an `aisutd` GitHub org owner is needed for steps 1-2):
+
+1. Approve the **Vercel** GitHub app for `aisutd/skyalert`, then in the Vercel project
+   `skyalert` connect the repo (`vercel git connect https://github.com/aisutd/skyalert`).
+   The project's Root Directory is already `frontend`; production branch is `main`.
+2. Approve the **Railway** GitHub app for `aisutd/skyalert`, then from the repo root run
+   `npm install && railway config apply` so the `github("aisutd/skyalert", { branch: "main" })`
+   source in `.railway/railway.ts` takes effect.
+3. After that, every push to `main` redeploys both; pull requests get Vercel preview URLs.
+
+Manual deploy (works without the GitHub apps), from the repo root:
+
+```sh
+npm install                                  # once: Railway's config SDK
+railway up --service skyalert-api --ci       # API
+vercel deploy --prod                         # website (uploads only frontend/, see .vercelignore)
+```
+
+- `FIRMS_MAP_KEY` is set as a Railway service variable (`railway variables`), never in Git.
+  `.railway/railway.ts` leaves variables unmanaged so the key stays out of the repo.
+- Change build or health-check settings in `.railway/railway.ts`, preview with
+  `railway config plan`, then `railway config apply`.
+- The API's measured memory is about 320 MB idle and 370 MB at peak during a forecast,
+  inside Railway's free-plan limit of 0.5 GB per service. The free plan's monthly usage
+  credit is small; if it runs out, the API stops and the site shows its data as unavailable.
+- No volume is attached on Railway, so downloaded inputs in `/app/data` are refetched after
+  each redeploy.
+- Vercel waits up to 120 s for a proxied API response; the slowest calls (spread forecast,
+  fires) set their own client timeouts of 90 s.
+- `skyalert.vercel.app` belongs to an unrelated Vercel project, so the site uses
+  `skyalert-ais.vercel.app`.

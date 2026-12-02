@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Deployment tooling only: Railway infrastructure-as-code for the SkyAlert API (.railway/railway.ts). The app itself is Python (backend/) and frontend/.",
+  "devDependencies": {
+    "railway": "3.20.3"
+  }
+}
