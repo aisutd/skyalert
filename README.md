@@ -362,7 +362,7 @@ also excluded from Docker build contexts. For the public site, see the next sect
 
 ## Public deployment (Vercel + Railway)
 
-Live site: https://skyalert-bice.vercel.app
+Live site: https://skyalert-ais.vercel.app
 
 | part | host | config | what it runs |
 |---|---|---|---|
@@ -373,12 +373,24 @@ Vercel cannot run the API itself: it needs PyTorch (far over Vercel's function s
 and keeps a background flood-feed refresh running. The browser only ever talks to the
 Vercel domain, so no CORS setup is needed, like the nginx proxy in Docker Compose.
 
-Redeploy after merging to `main` (until GitHub auto-deploys are connected):
+Both deploy from `main` on GitHub once the one-time setup below is done.
+
+One-time setup (an `aisutd` GitHub org owner is needed for steps 1-2):
+
+1. Approve the **Vercel** GitHub app for `aisutd/skyalert`, then in the Vercel project
+   `skyalert` connect the repo (`vercel git connect https://github.com/aisutd/skyalert`).
+   The project's Root Directory is already `frontend`; production branch is `main`.
+2. Approve the **Railway** GitHub app for `aisutd/skyalert`, then from the repo root run
+   `npm install && railway config apply` so the `github("aisutd/skyalert", { branch: "main" })`
+   source in `.railway/railway.ts` takes effect.
+3. After that, every push to `main` redeploys both; pull requests get Vercel preview URLs.
+
+Manual deploy (works without the GitHub apps), from the repo root:
 
 ```sh
-npm install                                  # once, at the repo root: Railway's config SDK
-railway up --service skyalert-api --ci       # API, from the repo root
-cd frontend && vercel deploy --prod          # website
+npm install                                  # once: Railway's config SDK
+railway up --service skyalert-api --ci       # API
+vercel deploy --prod                         # website (uploads only frontend/, see .vercelignore)
 ```
 
 - `FIRMS_MAP_KEY` is set as a Railway service variable (`railway variables`), never in Git.
@@ -392,5 +404,5 @@ cd frontend && vercel deploy --prod          # website
   each redeploy.
 - Vercel waits up to 120 s for a proxied API response; the slowest calls (spread forecast,
   fires) set their own client timeouts of 90 s.
-- Automatic deploys on push need a GitHub admin of `aisutd` to approve the Vercel and Railway
-  GitHub apps for this repository.
+- `skyalert.vercel.app` belongs to an unrelated Vercel project, so the site uses
+  `skyalert-ais.vercel.app`.
