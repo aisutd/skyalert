@@ -574,3 +574,6 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 0; width: 100%; }
 /* ---------- today's floods (NOAA river gauges, lib/floodLive.js) ---------- */
 .it-p { white-space: nowrap; }   /* "+5.0 ft" stays on one line */
 .selp-link { color: var(--hz-text); font-weight: 600; text-underline-offset: 2px; }
+.gauge-dot i { display: block; width: 100%; height: 100%; box-sizing: border-box; border: 1px solid; border-radius: 50%; }   /* flood gauges on the map (MapStage.jsx) */
+.leaflet-overlay-pane canvas.leaflet-zoom-animated { transition: opacity .2s ease; }   /* flood alert outlines: Leaflet stretches this canvas mid-flight, so it fades out and back in (App.jsx fitView) */
+.is-flying .leaflet-overlay-pane canvas.leaflet-zoom-animated { opacity: 0; }
