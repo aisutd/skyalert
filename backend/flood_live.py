@@ -104,7 +104,7 @@ def _gauge(a, forecast_category):
     crest = max(future, key=lambda p: p["primary"]) if future else None
     secondary = _float(a["secvalue"])
     return {
-        "id": lid, "name": f'{a["waterbody"]} at {a["location"]}' if (a["location"] or "").strip() else a["waterbody"], "state": a["state"], "county": None,
+        "id": lid, "name": f'{a["waterbody"].strip()} at {a["location"].strip()}' if (a["location"] or "").strip() else a["waterbody"].strip(), "state": a["state"], "county": None,
         "lat": a["latitude"], "lon": a["longitude"],
         "level": max(LEVELS.get(a["status"], 0), LEVELS.get(forecast_category, 0)),
         "category": {"observed": a["status"], "forecast": forecast_category},
