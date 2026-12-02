@@ -357,6 +357,40 @@ to delete those downloads/results. Training remains outside the serving containe
 When adding downloaded flood bundles/results, copy them into this volume, rather
 than assuming the host's ignored `data/` directory is included in the image.
 
-This is a local Docker deployment bound to 127.0.0.1. Public hosting, DNS and HTTPS
-require deployment configuration on the team's hosting platform. Keep `.env` out
-of Git; it is also excluded from Docker build contexts.
+This is a local Docker deployment bound to 127.0.0.1. Keep `.env` out of Git; it is
+also excluded from Docker build contexts. For the public site, see the next section.
+
+## Public deployment (Vercel + Railway)
+
+Live site: https://skyalert-bice.vercel.app
+
+| part | host | config | what it runs |
+|---|---|---|---|
+| website | Vercel | `frontend/vercel.json` | the built React app; `/api/*` and `/prototype/*` are proxied to the API |
+| API | Railway | `.railway/railway.ts` | `docker/backend.Dockerfile` (the same image Docker Compose builds), health check `/api/health` |
+
+Vercel cannot run the API itself: it needs PyTorch (far over Vercel's function size limit)
+and keeps a background flood-feed refresh running. The browser only ever talks to the
+Vercel domain, so no CORS setup is needed, like the nginx proxy in Docker Compose.
+
+Redeploy after merging to `main` (until GitHub auto-deploys are connected):
+
+```sh
+npm install                                  # once, at the repo root: Railway's config SDK
+railway up --service skyalert-api --ci       # API, from the repo root
+cd frontend && vercel deploy --prod          # website
+```
+
+- `FIRMS_MAP_KEY` is set as a Railway service variable (`railway variables`), never in Git.
+  `.railway/railway.ts` leaves variables unmanaged so the key stays out of the repo.
+- Change build or health-check settings in `.railway/railway.ts`, preview with
+  `railway config plan`, then `railway config apply`.
+- The API's measured memory is about 320 MB idle and 370 MB at peak during a forecast,
+  inside Railway's free-plan limit of 0.5 GB per service. The free plan's monthly usage
+  credit is small; if it runs out, the API stops and the site shows its data as unavailable.
+- No volume is attached on Railway, so downloaded inputs in `/app/data` are refetched after
+  each redeploy.
+- Vercel waits up to 120 s for a proxied API response; the slowest calls (spread forecast,
+  fires) set their own client timeouts of 90 s.
+- Automatic deploys on push need a GitHub admin of `aisutd` to approve the Vercel and Railway
+  GitHub apps for this repository.

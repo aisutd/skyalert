@@ -12,4 +12,5 @@ COPY prototype/ prototype/
 RUN mkdir -p /app/data && chown appuser:appuser /app/data
 USER appuser
 EXPOSE 8000
-CMD ["uvicorn", "backend.dashboard:app", "--host", "0.0.0.0", "--port", "8000"]
+# Hosts such as Railway pass the port in $PORT; Docker Compose leaves it unset, so 8000.
+CMD ["sh", "-c", "exec uvicorn backend.dashboard:app --host 0.0.0.0 --port ${PORT:-8000}"]
