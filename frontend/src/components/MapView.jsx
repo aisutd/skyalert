@@ -143,21 +143,18 @@ function LivePanels({ s, act }) {
       <div className="pbg" aria-hidden="true" />
       <div className="selp-top pc"><Kind D={D} it={it} /><AnimText className="selp-id" value={it.id} /></div>
       {D.live ? <h3 className="selp-name selp-head pc">{selHeadline(D, it)}</h3> : <h3 className="selp-name" data-k="selname">{it.name}</h3>}
-      {!D.floodLive && <div className="pc"><Risk l={it.risk} /></div>}
+      {!D.floodLive && !D.live && <div className="pc"><Risk l={it.risk} /></div>}
       {!D.live && !D.floodLive && <dl className="selp-dl pc">
           <div><dt>Probability</dt><dd>{it.prob}%</dd></div><div><dt>Confidence</dt><dd>{it.conf}%</dd></div>
           <div><dt>{D.metricName}</dt><dd>{it.metric}</dd></div><div><dt>Evidence</dt><dd>{it.evidence}</dd></div>
       </dl>}
       {!D.live && !D.floodLive && <p className="selp-win pc">{it.window}</p>}
-      {D.live && it.fc && it.fc.status === 'ok' && <ForecastBox fc={it.fc} onZoom={act.zoomToForecast} />}
-      {D.live && it.pending && <p className="fcb fcb-s pc" role="status">Running the spread model on this fire. Its forecast appears here in a few seconds.</p>}
-      {D.live && it.reasons && it.reasons.length > 0 && <ul className="rs pc" aria-label="Why this risk level">{it.reasons.map((r, i) => <li key={i} className={`rs-${r.effect}`}>{r.text}</li>)}</ul>}
       <hr className="pc" />
       <h4 className="fp-h pc">{D.listTitle || `All cells, ${D.window.toLowerCase()}`}</h4>
       <ul className="its">
         {D.items.map((x, i) => (
           <li key={i}><button type="button" className={`it${i === sel ? ' on' : ''}`} data-k={`cell-${i}`} data-sel={i} aria-pressed={i === sel} onClick={() => act.select(i)}>
-            <span className="it-n">{i + 1}</span><span className="it-name">{x.name}<small>{x.id}</small></span><Risk l={x.risk} cls="bare" /><span className="it-p">{x.pending ? '…' : D.floodLive ? signedFt(x.prob) : <>{x.prob}{D.live && !D.modelReady ? '' : '%'}</>}</span>
+            <span className="it-n">{i + 1}</span><span className="it-name">{x.name}<small>{x.id}</small></span>{D.live ? <span /> : <Risk l={x.risk} cls="bare" />}<span className="it-p">{x.pending ? '…' : D.floodLive ? signedFt(x.prob) : <>{x.prob}{D.live && !D.modelReady ? '' : '%'}</>}</span>
           </button></li>
         ))}
       </ul>
