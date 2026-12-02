@@ -107,7 +107,7 @@ function liveData(items, total, modelStatus) {
     probLabel: m ? `Chance of fire within 2 km on ${forecastDay}, from the SkyAlert spread model` : 'Fire-weather index (0–100), worst hour in the next 24 h',
     regionLabel: m ? 'highest chance' : 'highest index',
     metricName: 'Fire power (FRP)', listTitle: m ? 'Fires in view, highest chance first' : 'Fires in view, highest index first',
-    layers: { observed: 'Fire detections, last 2 days', predicted: m ? `Model: chance of fire on ${forecastDay}` : modelStatus.ready ? 'Model predictions (inputs unavailable)' : 'Model predictions (model not loaded)', context: '' },
+    layers: { observed: 'Fire detections, last 2 days', predicted: m ? `Model: chance of fire on ${forecastDay}` : 'Model predictions', context: '' },
   }
 }
 

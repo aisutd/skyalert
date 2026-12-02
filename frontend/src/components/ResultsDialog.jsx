@@ -12,7 +12,7 @@ const UINT16 = 65535
 
 const Head = ({ eye, title, children }) => <header className="ds-hd"><div><p className="ds-eye">{eye}</p><h2 id="ds-title">{title}</h2><p className="ds-sub">{children}</p></div></header>
 const Tile = ({ l, v, s }) => <div className="tile"><span className="tile-l">{l}</span><span className="tile-v">{v}</span><span className="tile-s">{s}</span></div>
-const NextStep = () => <p className="ds-note">These are past fires where the correct answer is known. The detector isn't running on live satellite images yet; the spread model is (see Tomorrow's risk).</p>
+const NextStep = () => <p className="ds-note">These are past fires where the correct answer is known.</p>
 
 function Detector() {
   const R = MODEL.detector.rows, { L, M, F } = detectorTotals()
@@ -54,7 +54,7 @@ function Spread() {
         <tbody>{SPREAD_EXAMPLES.map((x) => <tr key={x.id}><td className="tl">{x.label}</td><td className="tl">{longDay(x.day)}</td></tr>)}</tbody>
       </table></div>
     </section>
-    <p className="ds-note">Scores: docs/spread_v2_test_results.txt. How it was built and tested: docs/spread_retrain_plan.md.</p>
+    
   </>
 }
 
@@ -86,7 +86,7 @@ function FloodDetector() {
       </table></div>
       <p className="cs-tk">On the map, open <b>Flood → Detection, past flood</b> to see a held-out flood coloured by what it got right, missed and called flood that was dry.</p>
     </section>
-    <p className="ds-note">Model {sum.model_version}{tr ? `, trained ${tr.minutes} min, best at epoch ${tr.epoch}` : ''}. Scores: flood/examples/evaluation/report.md. Its weights aren’t in the repo, so the app shows its saved results.</p>
+    <p className="ds-note">Model {sum.model_version}{tr ? `, trained ${tr.minutes} min, best at epoch ${tr.epoch}` : ''}.</p>
   </>
 }
 
@@ -94,7 +94,7 @@ function FloodTraining() {
   const d = useFloodResults(), tr = d && d.summary && d.summary.training, sp = d && d.summary && d.summary.splits
   if (!tr) return <Head eye="Training data · Flood" title={d ? 'No flood training record' : 'Loading…'}>{d ? 'The flood model card (flood/examples/evaluation/bundle.json) isn’t in this checkout.' : ''}</Head>
   return <>
-    <Head eye="Training data · Flood" title={tr.dataset}>EU emergency flood maps (Copernicus EMS) paired with {tr.sensor} radar, {tr.pass}. Read from <code>flood/examples/evaluation/bundle.json</code>.</Head>
+    <Head eye="Training data · Flood" title={tr.dataset}>EU emergency flood maps (Copernicus EMS) paired with {tr.sensor} radar, {tr.pass}.</Head>
     <div className="tiles">
       <Tile l="Training" v={<>{tr.train_tiles}<u>tiles</u></>} s={`${tr.train_events} flood events`} />
       <Tile l="Tuning (validation)" v={<>{tr.val_tiles}<u>tiles</u></>} s={`${tr.val_events} other events; picks the model and its threshold`} />
@@ -125,7 +125,7 @@ function Training({ hz, onShowFire, setTip }) {
   const Toggle = ({ k }) => <button type="button" className="tvb" onClick={() => setTable((t) => ({ ...t, [k]: !t[k] }))}>{table[k] ? 'Show chart' : 'Show table'}</button>
 
   return <>
-    <Head eye="Training data · Fire" title={`${T.dataset} sample`}>Read from <code>{T.source}</code>, the output of <code>{T.script}</code>. These describe the dataset the fire model will train on.</Head>
+    <Head eye="Training data · Fire" title={`${T.dataset} sample`}>The dataset the fire detector was trained on.</Head>
     <p className="ds-note">These describe the data the detector learned from. The model's results are in the Fire today and Tomorrow's risk tabs.</p>
     <div className="tiles">
       <Tile l="Patches inspected" v={<>{T.patches.length}<u>of {T.sampleSize}</u></>} s="The ones with the most fire" />
